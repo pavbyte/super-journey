@@ -1,0 +1,141 @@
+x-runtime: &runtime
+  build:
+    context: ..
+    dockerfile: deployments/Dockerfile
+    target: runtime
+  environment: &common
+    DATABASE_URL: postgres://ingestra:ingestra@postgres:5432/ingestra?sslmode=disable
+    KAFKA_BROKERS: kafka:9092
+    ENCRYPTION_KEY: ${ENCRYPTION_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    SESSION_SECRET: ${SESSION_SECRET:-compose-dev-session-secret}
+    BOOTSTRAP_ADMIN_USER: ${BOOTSTRAP_ADMIN_USER:-admin}
+    BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-changeme-local-only}
+    DEV_MODE: "true"
+  depends_on:
+    kafka:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres: &postgres
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_USER: ingestra
+      POSTGRES_PASSWORD: ingestra
+      POSTGRES_DB: ingestra
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  kafka: &kafka
+    image: apache/kafka:3.8.1
+    ports:
+      - "127.0.0.1:29092:29092"
+    environment: &broker
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  byo-postgres:
+    <<: *postgres
+    profiles: [byo]
+    environment:
+      POSTGRES_USER: tenant
+      POSTGRES_PASSWORD: tenant
+      POSTGRES_DB: tenant
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - byo-pgdata:/var/lib/postgresql/data
+
+  byo-kafka:
+    <<: *kafka
+    profiles: [byo]
+    ports:
+      - "127.0.0.1:39092:29092"
+    environment:
+      <<: *broker
+      CLUSTER_ID: fMCL8kv1SWm87L_Md-I2hg
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@byo-kafka:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://byo-kafka:9092,PLAINTEXT_HOST://localhost:39092
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:v0.7.2
+    ports:
+      - "127.0.0.1:8088:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: deployments/Dockerfile
+      target: migrate
+    environment:
+      DATABASE_URL: postgres://ingestra:ingestra@postgres:5432/ingestra?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  server:
+    <<: *runtime
+    command: ["/app/server"]
+    environment:
+      <<: *common
+      HTTP_ADDR: ":8080"
+      COOKIE_SECURE: "false"
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      PUBLIC_WEBHOOK_BASE_URL: ${PUBLIC_WEBHOOK_BASE_URL:-http://localhost:8081}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  ingest:
+    <<: *runtime
+    command: ["/app/ingest"]
+    environment:
+      <<: *common
+      HTTP_ADDR: ":8081"
+    ports:
+      - "127.0.0.1:8081:8081"
+
+  core:
+    <<: *runtime
+    command: ["/app/core"]
+
+  apicaller:
+    <<: *runtime
+    command: ["/app/apicaller"]
+    environment:
+      <<: *common
+      POLL_CONCURRENCY: ${POLL_CONCURRENCY:-4}
+      DELIVERY_CONCURRENCY: ${DELIVERY_CONCURRENCY:-8}
+
+volumes:
+  pgdata:
+  byo-pgdata:

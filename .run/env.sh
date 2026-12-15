@@ -1,0 +1,10 @@
+export DATABASE_URL='postgres://ingestra:ingestra@localhost:5432/ingestra?sslmode=disable'
+export KAFKA_BROKERS='localhost:29092'
+export ENCRYPTION_KEY='MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY='
+export SESSION_SECRET='local-dev-session-secret-change-me'
+export BOOTSTRAP_ADMIN_USER='admin'
+export BOOTSTRAP_ADMIN_PASSWORD='changeme-local-only'
+export DEV_MODE=true
+export COOKIE_SECURE=false
+export PUBLIC_BASE_URL='http://localhost:8080'
+export PUBLIC_WEBHOOK_BASE_URL='http://localhost:8081'

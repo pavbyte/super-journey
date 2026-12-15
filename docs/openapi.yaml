@@ -1,0 +1,243 @@
+openapi: 3.0.3
+info:
+  title: Ingestra Management API
+  version: 0.1.0
+servers:
+  - url: /api/v1
+paths:
+  /auth/login:
+    post:
+      summary: Create session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          description: Authenticated
+  /auth/logout:
+    post:
+      summary: Destroy session
+      responses:
+        "200": { description: OK }
+  /projects:
+    get:
+      summary: List projects
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create project
+      responses:
+        "201": { description: Created }
+  /projects/{projectID}/infra:
+    parameters:
+      - $ref: '#/components/parameters/ProjectID'
+    get:
+      summary: Read binding status and the public webhook base (no saved secrets)
+      responses:
+        "200":
+          description: Current infrastructure
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mode: { type: string, enum: [platform, byo] }
+                  status: { type: string, enum: [pending, ready, error] }
+                  last_checked_at: { type: string, format: date-time, nullable: true }
+                  topic_prefix: { type: string }
+                  webhook_base_url:
+                    type: string
+                    description: Append /{suffix} to reach ingest.
+                    example: http://localhost:8081/webhooks/prj_example
+  /projects/{projectID}/infra/test:
+    parameters:
+      - $ref: '#/components/parameters/ProjectID'
+    post:
+      summary: Test connections and database ownership without provisioning
+      requestBody:
+        $ref: '#/components/requestBodies/Infrastructure'
+      responses:
+        "200": { description: Connection check succeeded }
+  /projects/{projectID}/infra/apply:
+    parameters:
+      - $ref: '#/components/parameters/ProjectID'
+    post:
+      summary: Apply infrastructure and provision BYO schema and topics
+      description: Pause active published sources and drain deliveries before switching. No pipeline data is copied.
+      requestBody:
+        $ref: '#/components/requestBodies/Infrastructure'
+      responses:
+        "200": { description: Infrastructure applied }
+  /projects/{projectID}/sources:
+    get:
+      summary: List sources
+      parameters:
+        - in: path
+          name: projectID
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create source
+      parameters:
+        - in: path
+          name: projectID
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Created }
+  /projects/{projectID}/sources/{sourceID}/test:
+    post:
+      summary: Manual HTTP test (no actions)
+      parameters:
+        - in: path
+          name: projectID
+          required: true
+          schema: { type: string }
+        - in: path
+          name: sourceID
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Test result }
+  /projects/{projectID}/sources/{sourceID}/publish:
+    post:
+      summary: Validate and activate immutable version
+      parameters:
+        - in: path
+          name: projectID
+          required: true
+          schema: { type: string }
+        - in: path
+          name: sourceID
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Published }
+  /projects/{projectID}/sources/{sourceID}/capture:
+    post:
+      summary: Store a sample payload without side effects
+      parameters:
+        - in: path
+          name: projectID
+          required: true
+          schema: { type: string }
+        - in: path
+          name: sourceID
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Captured }
+  /projects/{projectID}/events/{eventID}/replay:
+    post:
+      summary: Isolated replay preview (no side effects)
+      parameters:
+        - in: path
+          name: projectID
+          required: true
+          schema: { type: string }
+        - in: path
+          name: eventID
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Preview }
+  /projects/{projectID}/connections:
+    get:
+      summary: List external connections
+      parameters:
+        - in: path
+          name: projectID
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create connection registry entry
+      parameters:
+        - in: path
+          name: projectID
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Created }
+  /projects/{projectID}/destinations:
+    get:
+      summary: List destination bindings
+      parameters:
+        - in: path
+          name: projectID
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create destination binding
+      parameters:
+        - in: path
+          name: projectID
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Created }
+  /healthz:
+    get:
+      servers: [{ url: / }]
+      summary: Liveness
+      responses:
+        "200": { description: OK }
+  /readyz:
+    get:
+      servers: [{ url: / }]
+      summary: Readiness
+      responses:
+        "200": { description: Ready }
+components:
+  parameters:
+    ProjectID:
+      in: path
+      name: projectID
+      required: true
+      schema: { type: string }
+  requestBodies:
+    Infrastructure:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            description: For byo supply dedicated Postgres settings and Kafka brokers. Both TLS flags must be true outside development.
+            required: [mode]
+            properties:
+              mode: { type: string, enum: [platform, byo] }
+              pg_host: { type: string }
+              pg_port: { type: integer, minimum: 1, maximum: 65535 }
+              pg_database: { type: string }
+              pg_user: { type: string }
+              pg_password: { type: string, writeOnly: true, format: password }
+              pg_tls: { type: boolean }
+              kafka_brokers:
+                type: array
+                minItems: 1
+                maxItems: 32
+                items: { type: string, example: "byo-kafka:9092" }
+              kafka_tls: { type: boolean }
+              sasl_user: { type: string }
+              sasl_password: { type: string, writeOnly: true, format: password }
+              topic_prefix: { type: string, description: Base before the project hash }
+              ca_cert: { type: string, description: PEM trust bundle for both stores }
+  schemas:
+    Error:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+        request_id: { type: string }

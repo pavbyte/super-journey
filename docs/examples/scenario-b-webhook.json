@@ -1,0 +1,47 @@
+{
+  "source_type": "webhook",
+  "raw_retention": "7d",
+  "webhook": {
+    "path_suffix": "whatsapp/delivery",
+    "method": "POST",
+    "auth_kind": "api_key",
+    "credential_ref": "REPLACE_WITH_CREDENTIAL_ID",
+    "response_status": 202,
+    "max_body_bytes": 1048576
+  },
+  "mapping": {
+    "record_selector": "$",
+    "entity_key": ["message_id"],
+    "fields": [
+      { "path": "$.messageId", "name": "message_id", "type": "string", "required": true, "persist": true },
+      { "path": "$.status", "name": "status", "type": "string", "required": true, "persist": true },
+      { "path": "$.timestamp", "name": "timestamp", "type": "timestamp" },
+      { "path": "$.errorCode", "name": "error_code", "type": "string" }
+    ]
+  },
+  "triggers": [
+    {
+      "id": "trg_failed",
+      "name": "Classify failed delivery",
+      "match": "all",
+      "conditions": [{ "field": "status", "op": "eq", "value": "FAILED" }],
+      "fire_on_first_seen": true,
+      "actions": ["act_classify"]
+    }
+  ],
+  "actions": [
+    {
+      "id": "act_classify",
+      "name": "Mock AI classify",
+      "method": "POST",
+      "url": "http://127.0.0.1:18081/api/incidents",
+      "proxy_ref": "direct",
+      "body": {
+        "message_id": "{{event.message_id}}",
+        "error_code": "{{event.error_code}}"
+      },
+      "timeout_seconds": 10,
+      "max_attempts": 3
+    }
+  ]
+}

@@ -1,0 +1,216 @@
+/* The signed-in workspace has its own palette, independent of the public site. */
+.shell {
+  color-scheme: dark;
+  --ink: #e5eaf0;
+  --sub: #a9b7c6;
+  --muted: #899aab;
+  --border: #2b343e;
+  --edge: #45515e;
+  --wash: #11171d;
+  --panel: #1c242c;
+  --surface: #161d24;
+  --hover: #29333d;
+  --link: #87c7ff;
+  --accent: #8bccff;
+  --accent-deep: #6cb8f5;
+  --navy: var(--ink);
+  --navy-600: var(--sub);
+  --tint: #183650;
+  --shadow: none;
+  --bar: 46px;
+  --rail: clamp(182px, 15vw, 232px);
+  background: var(--panel);
+  color: var(--ink);
+  font: 13px/1.5 'DM Sans', system-ui, sans-serif;
+  grid-template-columns: var(--rail) minmax(0,1fr);
+  grid-template-rows: var(--bar) minmax(0,1fr);
+}
+.workspace-bar, .workspace-tools, .project-id, .finder .row > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.workspace-bar {
+  grid-column: 1 / -1;
+  padding: 0 16px 0 12px;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--panel);
+}
+.workspace-bar .brand { font-size: 17px; gap: 6px; flex: none }
+.workspace-bar .brand-mark { width: 22px; height: 22px }
+.bar-spacer { flex: 1 }
+.shell button { padding: 6px 12px; font-size: 13px; color: #071e30 }
+.shell :is(input, textarea, select, .ghost, .radio) { background: var(--wash); color: var(--ink) }
+.shell :is(input, textarea, select):focus { border-color: var(--link); box-shadow: 0 0 0 1px var(--link) }
+.shell :is(.link, .link:hover) { color: var(--link); padding: 2px 0; background: transparent }
+.shell :is(.danger,.danger:hover) { color: #ff9890 }
+.shell :is(.ghost:hover, tbody tr:hover) { background: var(--hover) }
+.shell .radio.selected { color: var(--link); background: var(--tint) }
+.shell :is(.panel,.stat,.tile) { background: var(--surface); border-radius: 8px }
+.shell :is(.nested,pre) { background: var(--wash); color: var(--ink) }
+.shell :is(td,.nav-ico) { color: var(--sub) }
+.shell :is(.green,.success) { background: #14352f; color: #7adcc0 }
+.shell :is(.red,[role=alert]) { background: #40252b; color: #ffaba6 }
+.shell :is(.amber,.warn) { background: #392f20; color: #ffcc80 }
+.shell .toast { background: var(--tint); color: var(--link) }
+.shell :is(.icon-button,.storage-link,.switcher select) {
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  min-height: 30px;
+  padding: 5px;
+}
+.shell .storage-link { font-size: 12px; color: var(--sub) }
+.shell .switcher { margin: 0; order: initial; flex: 0 1 auto; max-width: 20vw }
+.shell .switcher select { font-weight: 500; width: auto; max-width: 100%; font-size: 13px }
+.shell option { background: var(--panel); color: var(--ink) }
+.shell .avatar {
+  background: #995f13;
+  border: 1px solid #ce8726;
+  border-radius: 50%;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  color: white;
+}
+.shell .avatar:hover { box-shadow: 0 0 0 3px #d69a4740 }
+#account {
+  position: fixed;
+  inset: calc(var(--bar) - 4px) 12px auto auto;
+  width: min(286px, calc(100vw - 24px));
+  margin: 0;
+  padding: 0 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--wash);
+  box-shadow: 0 10px 26px #0007;
+  overflow-wrap: anywhere;
+}
+.account-block { padding: 14px 16px; border-bottom: 1px solid var(--border); margin-bottom: 5px }
+.account-block p, .project-id { font-size: 12px; color: var(--sub) }
+.project-id { margin-top: 4px }
+.project-id code { font-size: 11px; user-select: all }
+#account > button, .find-results button {
+  background: transparent;
+  border: none;
+  justify-content: start;
+  width: 100%;
+  color: var(--ink);
+  padding: 9px 16px;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#account button:hover, .shell :is(.icon-button,.storage-link,.switcher select,.find-results button):hover { background: var(--hover) }
+.shell .side {
+  grid-row: 2;
+  grid-column: 1;
+  height: calc(100dvh - var(--bar));
+  top: var(--bar);
+  padding: 4px 10px;
+  border: 0;
+}
+.shell .side nav { margin: 0; gap: 18px }
+.shell .side nav span { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; padding: 0 10px 5px }
+.shell .side nav button { color: var(--ink); font-weight: 400; padding: 7px 10px; text-align: left }
+.shell .side nav button:hover, .shell .side nav button[aria-current] { background: var(--hover) }
+.shell .side nav .new-source { background: #382b31; padding-block: 9px; font-weight: 600 }
+.new-source .nav-ico { color: #ff6d5a }
+.shell .content {
+  background: var(--wash);
+  border-radius: 10px 0 0;
+  grid-column: 2;
+  grid-row: 2;
+  --pad: clamp(20px,3vw,56px);
+  padding-top: 24px;
+  gap: 18px;
+}
+.shell .content > :first-child:not(.context) { margin-top: 0 }
+.shell[data-collapsed=true] .side { display: none }
+.shell[data-collapsed=true] .content, .workspace-bar + .content { grid-column: 1 / -1 }
+.shell h1 { font-size: 23px }
+.shell .content > .welcome, .shell .content > .activity-strip { width: min(100%, 700px) }
+.shell .content > .activity-strip { color: var(--ink) }
+.welcome { display: grid; gap: 14px; padding-top: 24px }
+.welcome h1 { text-align: center; margin-bottom: 16px }
+.finder {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  display: grid;
+  gap: 10px;
+}
+.finder:focus-within { border-color: var(--link) }
+.shell .finder input, .shell .finder input:focus { font-size: 15px; padding: 0; border: none; background: transparent; box-shadow: none }
+.finder .row > span, .shell .source-filters button {
+  background: transparent;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  padding: 5px 11px;
+}
+.finder .row button { border-radius: 7px }
+.find-results { border: 1px solid var(--border); border-radius: 8px; background: var(--surface) }
+.find-results p { padding: 12px }
+.shell .activity-strip {
+  background: #2a2021;
+  border: 1px solid #48312d;
+  border-radius: 10px;
+  padding: 12px 16px;
+  color: var(--ink);
+  justify-content: start;
+  flex-wrap: wrap;
+  font-weight: 400;
+}
+.activity-strip .nav-ico { color: #ff846d }
+.activity-strip span:last-child { margin-left: auto; color: var(--link) }
+.activity-strip:hover span:last-child { text-decoration: underline }
+.shell .tiles { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px }
+.shell .tile {
+  grid-template-columns: 30px 1fr;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  padding: 17px;
+  color: var(--ink);
+}
+.shell .tile:hover { background: #1c252f; border-color: var(--edge) }
+.shell .tile .tile-ico { width: 30px; height: 30px; background: #087c74; border-radius: 4px }
+.tile-ico .nav-ico { color: white }
+.shell .tile > span:not(.tile-ico) { grid-column: 1 / -1; align-self: start; font-size: 13px; line-height: 1.55 }
+.tile .tile-action { justify-self: start; border: 1px solid var(--edge); border-radius: 4px; padding: 5px 10px; color: var(--ink) }
+.source-filters { display: flex; gap: 8px; flex-wrap: wrap }
+.shell .source-filters button:is(:hover,[aria-pressed=true]) { color: var(--link); border-color: var(--link); background: var(--tint) }
+.shell .stat { padding: 14px; gap: 8px }
+.shell .stat::before { display: none }
+.shell .stat strong { font-size: 23px }
+.shell .stat span { color: var(--sub) }
+.shell .stat svg { color: var(--muted) }
+@media(max-width: 860px) {
+  .shell { grid-template-columns: 100%; grid-template-rows: var(--bar) auto 1fr }
+  .shell .side { height: auto; padding: 0 10px 8px }
+  .shell .side nav { gap: 5px; align-items: center }
+  .shell .side nav button { flex: none; white-space: nowrap }
+  .shell .content { grid-column: 1; grid-row: 3; border-radius: 0; padding-top: 16px }
+  .shell .tiles { grid-template-columns: 1fr }
+  .shell .storage-link { display: none }
+  .shell .switcher { max-width: 32vw }
+  .welcome { padding-top: 6px }
+  .welcome h1 { margin-bottom: 0 }
+}
+@media(max-width: 640px) {
+  .workspace-bar { padding: 0 8px; gap: 5px }
+  .workspace-bar .brand { font-size: 15px }
+  .shell .content { --pad: 12px; gap: 12px }
+  .shell .stats { grid-template-columns: 1fr 1fr }
+  .shell .stat { padding: 10px }
+  .finder .row > span { display: none }
+  .finder .row { justify-content: end }
+  .shell .activity-strip { text-align: left }
+  .shell .activity-strip span:last-child { margin: 0 }
+}

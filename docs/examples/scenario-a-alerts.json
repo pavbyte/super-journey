@@ -1,0 +1,57 @@
+{
+  "source_type": "api_poll",
+  "method": "GET",
+  "url": "http://127.0.0.1:18080/alerts",
+  "proxy_ref": "REPLACE_WITH_PROXY_ID",
+  "interval_sec": 5,
+  "timeout_sec": 10,
+  "raw_retention": "7d",
+  "mapping": {
+    "record_selector": "$.data.alerts[*]",
+    "entity_key": ["alert_id"],
+    "fields": [
+      { "path": "$.id", "name": "alert_id", "type": "string", "required": true, "persist": true },
+      { "path": "$.state", "name": "alert_state", "type": "string", "required": true, "persist": true },
+      { "path": "$.labels.severity", "name": "severity", "type": "string", "persist": false },
+      { "path": "$.labels.service", "name": "service", "type": "string", "persist": false }
+    ]
+  },
+  "triggers": [
+    {
+      "id": "trg_critical_firing",
+      "name": "Create incident on critical alert",
+      "match": "all",
+      "conditions": [
+        { "field": "alert_state", "op": "changed_to", "value": "firing" },
+        { "field": "severity", "op": "eq", "value": "critical" }
+      ],
+      "cooldown_seconds": 0,
+      "fire_on_first_seen": false,
+      "execution_mode": "parallel",
+      "actions": ["act_incident", "act_notification"]
+    }
+  ],
+  "actions": [
+    {
+      "id": "act_incident",
+      "name": "Create incident",
+      "method": "POST",
+      "url": "http://127.0.0.1:18081/api/incidents",
+      "proxy_ref": "REPLACE_WITH_PROXY_ID",
+      "body": { "alert_id": "{{event.alert_id}}", "state": "{{event.alert_state}}" },
+      "timeout_seconds": 10,
+      "max_attempts": 3,
+      "idempotency_header": "Idempotency-Key"
+    },
+    {
+      "id": "act_notification",
+      "name": "Notify application team",
+      "method": "POST",
+      "url": "http://127.0.0.1:18082/api/send",
+      "proxy_ref": "direct",
+      "body": { "service": "{{event.service}}", "severity": "{{event.severity}}" },
+      "timeout_seconds": 10,
+      "max_attempts": 3
+    }
+  ]
+}
