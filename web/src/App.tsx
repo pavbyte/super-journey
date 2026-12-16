@@ -1,32 +1,20 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { TextField, Popover, Avatar, Button } from '@radix-ui/themes'
+import { fieldLabel, formRow, panelStack } from './components/layout'
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, projectApi, type Project, type User } from './api'
 import { Badge, Table } from './components/Shared'
 import { useTask } from './components/helpers'
 import { Infrastructure } from './components/Infrastructure'
 import { Resources } from './components/Resources'
-import { Builder } from './components/Builder'
 import type { Source } from './model'
 import { AuthPage, Landing, Logo } from './pages/Public'
-import { useRoute } from './router'
-import './App.css'
-import './workspace.css'
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Navigation } from './components/Navigation'
+import { navigation, type Tab } from './navigation'
+import { Copy, RefreshCw, Search, Timer, CircleAlert, Workflow } from 'lucide-react'
+const Builder = lazy(() => import('./components/Builder').then(({ Builder }) => ({ default: Builder })))
 
-const sections = [
-  { label: 'Project activity', items: ['Overview', 'Events', 'Delivery jobs'] },
-  { label: 'Project setup', items: ['Sources', 'Credentials', 'Proxies', 'Infrastructure'] },
-] as const
-type Tab = (typeof sections)[number]['items'][number]
-
-const tabIcons: Record<Tab, string> = {
-  Overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
-  Sources: 'M12 2v12m-5-5 5 5 5-5M4 11l-2 5v5h20v-5l-2-5M2 16h6l2 2h4l2-2h6',
-  Credentials: 'M12 3l8 4v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V7l8-4z',
-  Proxies: 'M3 7h18l-4-4M21 17H3l4 4',
-  Events: 'M2 12h5l3-9 4 18 3-9h5',
-  'Delivery jobs': 'M4 7h16v10H4zM8 7V5h8v2M9 12h6',
-  Infrastructure: 'M4 6h16v4H4zM4 14h16v4H4z',
-}
-
+const tabIcons = Object.fromEntries(navigation.map(item => [item.tab, item.icon])) as Record<Tab, typeof Workflow>
 const pages: Record<Tab, { title: string; hint: string; description: string }> = {
   Overview: {
     title: 'Overview', hint: 'Project health at a glance',
@@ -58,12 +46,8 @@ const pages: Record<Tab, { title: string; hint: string; description: string }> =
   },
 }
 
-function NavIcon({ d }: { d: string }) {
-  return (
-    <svg width="17" height="17" className="nav-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d={d} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
+function NavIcon({ d: Icon }: { d: typeof Workflow }) {
+  return <Icon size={17} className="inline-block shrink-0 align-text-bottom" aria-hidden="true" />
 }
 
 function useData<T>(load: () => Promise<T>, revision: number, enabled = true, poll = false, retain = false) {
@@ -97,7 +81,8 @@ function useData<T>(load: () => Promise<T>, revision: number, enabled = true, po
 
 export default function App() {
   const [user, setUser] = useState<User | null>()
-  const { path, go } = useRoute()
+  const go = useNavigate()
+  const location = useLocation()
   useEffect(() => {
     let live = true
     api
@@ -112,46 +97,47 @@ export default function App() {
       live = false
     }
   }, [])
-  const authed = !!user
-  const target =
-    user === undefined
-      ? undefined
-      : authed
-        ? path === '/app' ? undefined : '/app'
-        : path === '/' || path === '/login' || path === '/signup' ? undefined : '/login'
-  useEffect(() => {
-    if (target) go(target, true)
-  }, [target, go])
-  if (user === undefined || target) return <div className="boot"><Logo /></div>
-  if (user) return <Workspace user={user} logout={() => { setUser(null); go('/', true) }} />
-  if (path === '/login' || path === '/signup')
-    return <AuthPage key={path} mode={path === '/login' ? 'login' : 'signup'} go={go} onAuthed={(u) => { setUser(u); go('/app', true) }} />
-  return <Landing go={go} />
+  if (user === undefined) return <div className="grid min-h-dvh place-items-center"><Logo /></div>
+  const returnTo = location.state?.from
+  const entry = typeof returnTo === 'string' && returnTo.startsWith('/app/') ? returnTo : '/app'
+  const authPage = (mode: 'login' | 'signup') => user ? <Navigate replace to={entry} /> :
+    <AuthPage key={mode} mode={mode} go={go} onAuthed={setUser} />
+  return <Routes>
+    <Route path="/" element={user ? <Navigate replace to="/app" /> : <Landing go={go} />} />
+    <Route path="/login" element={authPage('login')} />
+    <Route path="/signup" element={authPage('signup')} />
+    <Route path="/app/:projectID?/:page?/:sourceID?" element={user ?
+      <Workspace user={user} logout={() => { setUser(null); go('/', { replace: true }) }} /> :
+      <Navigate to="/login" replace state={{ from: location.pathname }} />} />
+    <Route path="*" element={<Navigate replace to={user ? '/app' : '/'} />} />
+  </Routes>
 }
 
-function Shell({ top, nav, tools, children }: { top: ReactNode; nav?: ReactNode; tools?: ReactNode; children: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false)
-  return (
-    <div className="shell" data-collapsed={collapsed}>
-      <header className="workspace-bar">
-        {nav && <button className="icon-button" aria-label="Toggle navigation" aria-expanded={!collapsed}
-          aria-controls="project-nav" onClick={() => setCollapsed(!collapsed)}>
-          <NavIcon d="M3 4h18v16H3zM9 4v16" />
-        </button>}
-        <Logo />
-        <div className="bar-spacer" />
-        {tools}
-        {top}
-      </header>
-      {nav && <aside id="project-nav" className="side">{nav}</aside>}
-      <main className="content">{children}</main>
+function Shell({ top, project, title, nav, tools, editor, children }: {
+  top: ReactNode; project?: ReactNode; title?: string; nav?: ReactNode; tools?: ReactNode; editor?: boolean; children: ReactNode
+}) {
+  return <div className="flex h-dvh flex-col overflow-hidden bg-zinc-950 text-sm text-zinc-100">
+    <header className="relative flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-zinc-700 bg-zinc-900 px-3">
+      <Logo />
+      {title && <div className="absolute left-1/2 flex max-w-[48%] -translate-x-1/2 items-center gap-2">
+        {project}<span className="text-zinc-500">/</span><Workflow size={21} className="shrink-0 rounded bg-neutral-200 p-0.5 text-zinc-900" />
+        <strong className="truncate">{title}</strong></div>}
+      <div className="flex items-center gap-2">{tools}{top}</div>
+    </header>
+    <div className="relative flex min-h-0 flex-1">{nav}
+      <main className={editor ? 'relative flex min-w-0 flex-1 flex-col' : 'min-w-0 flex-1 overflow-auto p-4 sm:p-7'}>
+        {editor ? children : <div className="mx-auto grid max-w-6xl gap-5">{children}</div>}
+      </main>
     </div>
-  )
+  </div>
 }
 
 function Workspace({ user, logout }: { user: User; logout: () => void }) {
   const [projects, setProjects] = useState<Project[]>()
-  const [id, setID] = useState('')
+  const { projectID: id = '', page, sourceID } = useParams()
+  const go = useNavigate()
+  const selectedPage = navigation.find(item => item.slug === page)
+  const projectPath = (projectID: string) => '/app/' + encodeURIComponent(projectID) + '/' + (selectedPage?.slug ?? 'overview')
   const [creating, setCreating] = useState(false)
   const [copyStatus, setCopyStatus] = useState('')
   const [error, setError] = useState('')
@@ -164,7 +150,6 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
       .then((r) => {
         if (live) {
           setProjects(r.projects ?? [])
-          setID(r.projects?.[0]?.id ?? '')
         }
       })
       .catch((e) => {
@@ -175,16 +160,14 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     }
   }, [])
   const current = projects?.find((p) => p.id === id)
-  const top = (
-    <>
-      {!!projects?.length && (
-        <label className="switcher">
-          <select
+  const project = !!projects?.length && (
+        <label className="min-w-0 max-w-[22vw]">
+          <select className="max-w-full truncate rounded bg-transparent text-zinc-300"
             aria-label="Current project"
             value={id}
             disabled={busy}
             onChange={(e) => {
-              setID(e.target.value)
+              go(projectPath(e.target.value))
               setCopyStatus('')
               setCreating(false)
               clear()
@@ -197,51 +180,54 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
             ))}
           </select>
         </label>
-      )}
-      <button className="avatar" popoverTarget="account" aria-label={`Account: ${user.email}`}
-        title={user.email} onClick={() => setCopyStatus('')}>
-        {user.email.slice(0, 1).toUpperCase()}
-      </button>
-      <section popover="auto" id="account" aria-label="Account details">
-        <div className="account-block">
+      )
+  const top = (
+    <Popover.Root>
+      <Popover.Trigger>
+        <button type="button" className="rounded-full" aria-label={`Account: ${user.email}`} onClick={() => setCopyStatus('')}>
+          <Avatar size="1" radius="full" fallback={user.email.slice(0, 1).toUpperCase()} />
+        </button>
+      </Popover.Trigger>
+      <Popover.Content align="end" aria-label="Account details" className="w-72 max-w-[95vw] space-y-2">
+        <div className="grid gap-1 border-b border-zinc-700 p-3">
           <strong>{user.email}</strong>
           <p>{user.role === 'admin' ? 'Platform admin' : user.role}</p>
         </div>
-        {current && <div className="account-block">
+        {current && <div className="grid gap-1 border-b border-zinc-700 p-3">
           <strong>{current.name}</strong>
-          <div className="project-id">
+          <div className="flex items-center gap-2 text-xs text-zinc-300">
             <span>Project ID: <code>{id}</code></span>
-            <button className="icon-button" title="Copy project ID" aria-label="Copy project ID"
+            <Button variant="ghost" size="2" color="gray" type="submit" className="nodrag" title="Copy project ID" aria-label="Copy project ID"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(id)
                   setCopyStatus('Project ID copied')
                 } catch { setCopyStatus('Select the ID above to copy it manually.') }
               }}>
-              <NavIcon d="M8 8h12v13H8zM4 16H3V3h12v2" />
-            </button>
+              <NavIcon d={Copy} />
+            </Button>
           </div>
           <p role="status">{copyStatus}</p>
         </div>}
         {projects && canCreate && (
-          <button disabled={busy} popoverTarget="account" popoverTargetAction="hide"
+          <Popover.Close><Button type="button" disabled={busy}
             onClick={() => { clear(); setCreating(!creating) }}>
             {creating ? 'Cancel new project' : 'New project'}
-          </button>
+          </Button></Popover.Close>
         )}
-        <button disabled={busy} popoverTarget="account" popoverTargetAction="hide"
+        <Popover.Close><Button type="button" variant="soft" color="gray" disabled={busy}
           onClick={() => run(async () => { await api.logout(); logout() })}>
           Sign out
-        </button>
-      </section>
-    </>
+        </Button></Popover.Close>
+      </Popover.Content>
+    </Popover.Root>
   )
   const lead = (
     <>
       {error && <p role="alert">{error}</p>}
       {creating && (
         <form
-          className="panel line"
+          className="rounded-xl border border-zinc-700 bg-zinc-900 p-5 flex flex-wrap items-end gap-3 [&>label]:grow"
           onSubmit={(e) => {
             e.preventDefault()
             const name = String(new FormData(e.currentTarget).get('name')).trim()
@@ -249,39 +235,41 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
               if (!name) throw Error('Enter a project name.')
               const project = await api.createProject(name)
               setProjects([...(projects ?? []), project])
-              setID(project.id)
+              go(projectPath(project.id))
               setCreating(false)
             })
           }}
         >
-          <label>
+          <label className={fieldLabel}>
             Project name
-            <input name="name" required autoFocus placeholder="Production" />
+            <TextField.Root className="nodrag min-w-0" name="name" required autoFocus placeholder="Production" />
           </label>
-          <button disabled={busy}>Create project</button>
-          <button className="ghost" type="button" onClick={() => setCreating(false)}>Cancel</button>
+          <Button variant="solid" size="2" type="submit" className="nodrag" disabled={busy}>Create project</Button>
+          <Button variant="soft" size="2" color="gray" className="nodrag" type="button" onClick={() => setCreating(false)}>Cancel</Button>
         </form>
       )}
       {feedback}
     </>
   )
-  if (id) return <Dashboard key={id} id={id} top={top} lead={lead} />
+  if (projects?.length && !current) return <Navigate replace to={projectPath(projects[0].id)} />
+  if (current && (!selectedPage || (sourceID && selectedPage.tab !== 'Sources'))) return <Navigate replace to={projectPath(id)} />
+  if (current && selectedPage) return <Dashboard tab={selectedPage.tab} sourceID={sourceID} key={id} id={id} project={project} top={top} lead={lead} />
   return (
-    <Shell top={top}>
+    <Shell top={top} project={project}>
       {lead}
-      {!projects && !error && <p className="muted">Loading your projects…</p>}
+      {!projects && !error && <p className="text-zinc-400">Loading your projects…</p>}
       {projects && !creating && (
-        <div className="panel empty-hero">
+        <div className="rounded-xl border border-zinc-700 bg-zinc-900 p-5 grid justify-items-center gap-4 text-center">
           <div className="empty-visual" aria-hidden="true">
             <img src="/favicon.svg" width="40" height="38" alt="" />
           </div>
-          <h2>Welcome to Ingestra</h2>
+          <h2 className="text-lg font-semibold">Welcome to Ingestra</h2>
           <p>
             {canCreate
               ? 'A project keeps your event sources, credentials and delivery history together. Create one to connect your first webhook or API.'
               : 'Ask an administrator to add you to a project.'}
           </p>
-          {canCreate && <button onClick={() => setCreating(true)}>Create a project</button>}
+          {canCreate && <Button variant="solid" size="2" type="submit" className="nodrag" onClick={() => setCreating(true)}>Create a project</Button>}
         </div>
       )}
     </Shell>
@@ -289,22 +277,44 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
 }
 
 function Dashboard({
+  tab, sourceID, project,
   id,
   top,
   lead,
 }: {
   id: string
+  tab: Tab
+  sourceID?: string
+  project: ReactNode
   top: ReactNode
   lead: ReactNode
 }) {
   const client = useMemo(() => projectApi(id), [id])
-  const [tab, setTab] = useState<Tab>('Overview')
+  const go = useNavigate()
+  const base = '/app/' + encodeURIComponent(id)
+  const [expanded, setExpanded] = useState(() => {
+    try { return localStorage.getItem('ingestra.nav.expanded') === 'true' } catch { return false }
+  })
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('All sources')
   const [revision, setRevision] = useState(0)
   const refresh = () => setRevision((n) => n + 1)
-  const [editing, setEditing] = useState<Source | null>()
-  const { run, feedback, busy, clear } = useTask()
+  const location = useLocation()
+  const editorKey: string = location.state?.editorKey ?? location.key
+  const [loaded, setLoaded] = useState<{ key: string; source: Source }>()
+  const [loadError, setLoadError] = useState<{ key: string; message: string }>()
+  const editing = sourceID === 'new' ? null : loaded?.key === editorKey && loaded.source.id === sourceID ? loaded.source : undefined
+  const editor = tab === 'Sources' && !!sourceID
+  useEffect(() => {
+    if (!sourceID || sourceID === 'new' || editing) return
+    let active = true
+    client.getSource(sourceID).then(src => { if (active) setLoaded({ key: editorKey, source: src }) })
+      .catch(e => { if (active) setLoadError({ key: editorKey, message: e.message }) })
+    return () => { active = false }
+  }, [client, sourceID, editing, editorKey])
+  const [libraryOpen, setLibraryOpen] = useState(() => window.innerWidth > 680)
+  const [flowTitle, setFlowTitle] = useState('')
+  const studio = tab === 'Sources'
   const infra = useData(client.infra, revision, true, true, true)
   const live = tab === 'Overview' || tab === 'Sources'
   const resources = tab === 'Credentials' || tab === 'Proxies' || tab === 'Sources'
@@ -325,157 +335,118 @@ function Dashboard({
     ((tab === 'Overview' || tab === 'Events') && events.error) ||
     (tab === 'Delivery jobs' && jobs.error)
   function navigate(next: Tab) {
-    setQuery('')
-    setFilter('All sources')
-    setTab(next)
-    setEditing(undefined)
-    clear()
-    refresh()
+    go(base + '/' + navigation.find(item => item.tab === next)!.slug)
   }
-  function newSource() {
-    navigate('Sources')
-    setEditing(null)
-  }
-  function openSource(sourceID: string) {
-    run(async () => {
-      const src = await client.getSource(sourceID)
-      navigate('Sources')
-      setEditing(src)
-    })
-  }
+  function newSource() { go(base + '/sources/new') }
+  function openSource(id: string) { go(base + '/sources/' + encodeURIComponent(id)) }
   const term = query.trim().toLowerCase()
   const matches = term ? (Object.keys(pages) as Tab[]).filter(t =>
     `${pages[t].title} ${pages[t].hint}`.toLowerCase().includes(term)) : []
   const visible = tab === 'Overview' ? list.filter(s =>
     (!term || `${s.name} ${s.id}`.toLowerCase().includes(term)) &&
     (filter === 'All sources' || filter === s.status || filter === s.source_type)) : list
-  const nav = (
-    <nav aria-label="Project">
-      <button className="new-source" onClick={newSource} disabled={busy || editing !== undefined}>
-        <NavIcon d="M12 4v16M4 12h16" /> New event source
-      </button>
-      {sections.map(group => (
-        <div key={group.label}>
-          <span>{group.label}</span>
-          {group.items.map(t => (
-            <button key={t} title={pages[t].hint} disabled={busy} aria-current={tab === t ? 'page' : undefined} onClick={() => navigate(t)}>
-              <NavIcon d={tabIcons[t]} />
-              {pages[t].title}
-            </button>
-          ))}
-        </div>
-      ))}
-    </nav>
-  )
+  const nav = <Navigation base={base} expanded={expanded} toggle={() => {
+    setExpanded(!expanded)
+    try { localStorage.setItem('ingestra.nav.expanded', String(!expanded)) } catch { /* Storage is optional. */ }
+  }} libraryOpen={libraryOpen} toggleLibrary={editor ? () => {
+    setLibraryOpen(!libraryOpen)
+    if (window.innerWidth < 640) setExpanded(false)
+  } : undefined} />
   return (
-    <Shell top={top} nav={nav} tools={
-        <div className="workspace-tools">
+    <Shell top={top} project={project} title={editor ? flowTitle || editing?.name || 'New Flow' : pages[tab].title}
+      editor={editor} nav={nav} tools={
+        <div className="flex items-center gap-1">
           {infra.data && (
-            <button className="storage-link" onClick={() => navigate('Infrastructure')}>
+            <Button variant="ghost" color="gray" className="max-md:!hidden" onClick={() => navigate('Infrastructure')}>
               {infra.data.mode === 'platform' ? 'Default storage' : 'Custom storage'} <Badge status={infra.data.status} />
-            </button>
+            </Button>
           )}
-          <button className="icon-button" aria-label="Refresh data" title="Refresh data" onClick={refresh}>
-            <NavIcon d="M20 10a8 8 0 1 0-1 7M20 4v6h-6" />
-          </button>
+          <Button variant="ghost" color="gray"  aria-label="Refresh data" title="Refresh data" onClick={refresh}>
+            <NavIcon d={RefreshCw} />
+          </Button>
         </div>
     }>
       {lead}
-      {tab !== 'Overview' && <div className="page-head">
-        <div>
-          <h1>{editing === undefined ? pages[tab].title : editing?.name || 'New event source'}</h1>
-          <p>{editing === undefined ? pages[tab].description : 'Save a draft as you work. Publish when you’re ready to use these settings for live events.'}</p>
-        </div>
-        <div className="line">
-          {live && editing === undefined && (
-            <button
-              disabled={busy}
-              onClick={newSource}
-            >
-              + Add event source
-            </button>
-          )}
-        </div>
+      {tab !== 'Overview' && !studio && <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-2xl font-semibold">{pages[tab].title}</h1><p>{pages[tab].description}</p></div>
       </div>}
-      {infra.data?.mode === 'byo' && infra.data.status === 'ready' && (
-        <p className="success">Pipeline data stored in your Kafka and Postgres</p>
+      {!studio && infra.data?.mode === 'byo' && infra.data.status === 'ready' && (
+        <p className="rounded-md bg-emerald-950 p-3 text-emerald-200">Pipeline data stored in your Kafka and Postgres</p>
       )}
       {error && <p role="alert">{error}</p>}
-      {feedback}
       {tab === 'Infrastructure' && infra.data && (
         <Infrastructure client={client} infra={infra.data} refresh={refresh} />
       )}
       {tab === 'Overview' && (
         <>
-          <section className="welcome">
-            <h1>Welcome to Ingestra</h1>
-            <form className="finder" role="search" onSubmit={e => {
+          <section className="mx-auto grid w-full max-w-2xl gap-4 py-5 [&>h1]:text-center">
+            <h1 className="text-2xl font-semibold">Welcome to Ingestra</h1>
+            <form className="grid gap-3 rounded-2xl border border-zinc-700 bg-zinc-900 p-4" role="search" onSubmit={e => {
               e.preventDefault()
-              if (!term || busy) return
+              if (!term) return
               if (visible.length) openSource(visible[0].id)
               else if (matches.length) navigate(matches[0])
             }}>
-              <input type="search" value={query} aria-label="Search project"
+              <TextField.Root className="nodrag min-w-0" type="search" value={query} aria-label="Search project"
                 placeholder="Search event sources or jump to a page…"
                 onChange={e => { setQuery(e.target.value); setFilter('All sources') }} />
-              <div className="row">
-                <span><NavIcon d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6" /> Project search</span>
-                <button disabled={busy || !term || (!visible.length && !matches.length)}>Open first result ↗</button>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span><NavIcon d={Search} /> Project search</span>
+                <Button variant="solid" size="2" type="submit" className="nodrag" disabled={!term || (!visible.length && !matches.length)}>Open first result ↗</Button>
               </div>
             </form>
-            {term && <div className="find-results">
-              {visible.slice(0, 5).map(s => <button disabled={busy} key={s.id} onClick={() => openSource(s.id)}>
-                <NavIcon d={tabIcons.Sources} />{s.name}</button>)}
-              {matches.map(t => <button key={t} onClick={() => navigate(t)}><NavIcon d={tabIcons[t]} />{pages[t].title}</button>)}
+            {term && <div className="grid gap-1">
+              {visible.slice(0, 5).map(s => <Button variant="solid" size="2" type="submit" className="nodrag"  key={s.id} onClick={() => openSource(s.id)}>
+                <NavIcon d={tabIcons.Sources} />{s.name}</Button>)}
+              {matches.map(t => <Button variant="solid" size="2" type="submit" className="nodrag" key={t} onClick={() => navigate(t)}><NavIcon d={tabIcons[t]} />{pages[t].title}</Button>)}
               {!visible.length && !matches.length && <p>No matching sources or pages.</p>}
             </div>}
           </section>
-          <button className="activity-strip" onClick={() => navigate('Delivery jobs')}>
+          <Button variant="solid" size="2" type="submit" className="!h-auto !flex-wrap !justify-between !whitespace-normal !p-3 nodrag" onClick={() => navigate('Delivery jobs')}>
             <NavIcon d={tabIcons['Delivery jobs']} />
             <span><strong>Delivery activity</strong> · {stats?.jobs_pending ?? '—'} pending and {stats?.jobs_failed ?? '—'} failed</span>
             <span>View deliveries →</span>
-          </button>
-          <div className="tiles" aria-label="Quick actions">
+          </Button>
+          <div className="grid gap-3 md:grid-cols-3" aria-label="Quick actions">
             {[
               { title: 'Connect an event source', hint: 'Receive a webhook or poll an API. Paste a curl command to fill in the request.', tab: 'Sources' as Tab, edit: true, d: tabIcons.Sources, cta: 'Create source' },
               { title: 'Explore incoming events', hint: 'Find mapped records and follow an event through your pipeline using its correlation ID.', tab: 'Events' as Tab, d: tabIcons.Events, cta: 'Explore events' },
               { title: 'Configure data storage', hint: 'Check where your project stores data or connect your own Kafka and Postgres.', tab: 'Infrastructure' as Tab, d: tabIcons.Infrastructure, cta: 'Manage storage' },
             ].map((t) => (
-              <button
+              <Button variant="soft" size="2" color="gray"
                 key={t.title}
                 type="button"
-                className="tile"
-                disabled={busy}
+                className="!grid !h-auto !justify-items-start !gap-2 !whitespace-normal rounded-lg border border-zinc-700 !bg-zinc-900 !p-4 !text-left !text-zinc-100 nodrag"
                 onClick={() => {
-                  navigate(t.tab)
-                  if (t.edit) setEditing(null)
+                  if (t.edit) newSource()
+                  else navigate(t.tab)
                 }}
               >
-                <span className="tile-ico" aria-hidden="true">
+                <span className="inline-grid size-8 place-items-center rounded bg-neutral-900 text-neutral-200" aria-hidden="true">
                   <NavIcon d={t.d} />
                 </span>
                 <strong>{t.title}</strong>
                 <span>{t.hint}</span>
-                <span className="tile-action">{t.cta} ↗</span>
-              </button>
+                <span className="text-xs text-neutral-300">{t.cta} ↗</span>
+              </Button>
             ))}
           </div>
-          <div className="stats">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[
               ['Events received', stats?.events_total],
               ['API polls in the last hour', stats?.polls_1h],
               ['Pending deliveries', stats?.jobs_pending],
               ['Failed deliveries', stats?.jobs_failed],
             ].map(([label, count], i) => (
-              <div key={label} className="stat">
+              <div key={label} className="grid gap-3 rounded-lg border border-zinc-700 bg-zinc-900 p-4 [&>strong]:text-2xl [&_svg]:mr-2">
                 <span>
                   <NavIcon
                     d={
                       [
                         tabIcons.Events,
-                        'M12 3a9 9 0 1 0 .01 0M12 7v5l4 2',
+                        Timer,
                         tabIcons['Delivery jobs'],
-                        'M12 3a9 9 0 1 0 .01 0M12 8v5m0 3v.1',
+                        CircleAlert,
                       ][i]
                     }
                   />
@@ -488,8 +459,8 @@ function Dashboard({
         </>
       )}
       {tab === 'Overview' && sources.data && list.length === 0 && (
-        <section className="panel onboard">
-          <h2>Connect your first event source</h2>
+        <section className="rounded-xl border border-zinc-700 bg-zinc-900 p-5 grid gap-3 [&_ol]:grid [&_ol]:gap-3 sm:[&_ol]:grid-cols-3 [&_li]:grid [&_li]:gap-1">
+          <h2 className="text-lg font-semibold">Connect your first event source</h2>
           <p>If your source needs a key, token or password, save it in Credentials first.</p>
           <ol>
             <li>
@@ -505,74 +476,88 @@ function Dashboard({
               <span>Check Incoming events for new data and Outgoing deliveries for the requests it triggered.</span>
             </li>
           </ol>
-          <div className="line">
-            <button
+          <div className={formRow}>
+            <Button variant="solid" size="2" type="submit" className="nodrag"
               onClick={() => {
-                navigate('Sources')
-                setEditing(null)
+                newSource()
               }}
             >
               Create your first source
-            </button>
-            <button className="ghost" onClick={() => navigate('Credentials')}>
+            </Button>
+            <Button variant="soft" size="2" color="gray" type="submit" className="nodrag" onClick={() => navigate('Credentials')}>
               Open credentials
-            </button>
+            </Button>
           </div>
         </section>
       )}
       {tab === 'Overview' && !!list.length && (
-        <div className="source-filters" role="group" aria-label="Filter event sources">
+        <div className="flex flex-wrap gap-2 [&>[aria-pressed=true]]:ring-1 [&>[aria-pressed=true]]:ring-neutral-400" role="group" aria-label="Filter event sources">
           {Object.entries({'All sources':'All sources', active:'Active', paused:'Paused', draft:'Draft', api_poll:'API polls', webhook:'Webhooks'}).map(([key, label]) =>
-            <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
+            <Button variant="solid" size="2" type="submit" className="nodrag" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</Button>)}
         </div>
       )}
-      {live && editing === undefined && sources.data && (tab === 'Sources' || !!list.length) && (
-        <section className="panel stack">
-          <div className="row">
-            <h2>Event sources · {visible.length}</h2>
-            <span>{visible.filter((s) => s.status === 'active').length} active</span>
-          </div>
-          <Table
-            columns={['Source name', 'Source type', 'Status', 'Published version']}
-            search={tab === 'Sources' ? 'Search sources' : undefined}
-            rows={visible.map((s) => ({ id: s.id, name: s.name, status: s.status, cells: [
-              <button
-                key={s.id}
-                disabled={busy}
-                className="link"
-                onClick={() => openSource(s.id)}
-              >
-                {s.name}
-              </button>,
-              s.source_type === 'webhook' ? 'Webhook' : 'API poll',
-              <Badge key="status" status={s.status} />,
-              s.active_version ? `v${s.active_version}` : '—',
-            ] }))}
-            empty={list.length ? 'No sources match your search and filters.' : 'No event sources yet. Select “Add event source” to connect a webhook or API.'}
+      {live && !editor && (studio || !!list.length) && <div>
+        <div className="grid gap-3">
+          {studio && <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">Event sources</h1><Button variant="solid" size="2" type="submit" className="nodrag" onClick={newSource}>+ Add event source</Button></div>}
+          {sources.data && (
+            <section className={panelStack}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold">Event sources · {visible.length}</h2>
+                <span>{visible.filter((s) => s.status === 'active').length} active</span>
+              </div>
+              <Table
+                columns={['Source name', 'Source type', 'Status', 'Published version']}
+                search={tab === 'Sources' ? 'Search sources' : undefined}
+                rows={visible.map((s) => ({ id: s.id, name: s.name, status: s.status, cells: [
+                  <Button variant="ghost" color="gray"
+                    key={s.id}
+
+                    onClick={() => openSource(s.id)}
+                  >
+                    {s.name}
+                  </Button>,
+                  s.source_type === 'webhook' ? 'Webhook' : 'API poll',
+                  <Badge key="status" status={s.status} />,
+                  s.active_version ? `v${s.active_version}` : '—',
+                ] }))}
+                empty={list.length ? 'No sources match your search and filters.' : 'No event sources yet. Select “Add event source” to connect a webhook or API.'}
+              />
+            </section>
+          )}
+        </div>
+      </div>}
+      {editor && editing === undefined && <div className="p-5">{loadError?.key === editorKey ? loadError.message : 'Opening source…'}</div>}
+      {editor && editing !== undefined && (
+        <Suspense fallback={<p role="status">Opening flow…</p>}>
+          <Builder key={editorKey}
+            client={client}
+            projectID={id}
+            initial={editing}
+            onSaved={src => {
+              setLoaded({ key: editorKey, source: src })
+              if (sourceID === 'new') go(base + '/sources/' + encodeURIComponent(src.id), { replace: true, state: { editorKey } })
+            }}
+            libraryOpen={libraryOpen}
+            onChooseComponent={() => { if (window.innerWidth <= 680) setLibraryOpen(false) }}
+            onTitle={setFlowTitle}
+            catalog={catalog}
+            infra={infra.data}
+            refresh={refresh}
+            close={() => navigate('Sources')}
           />
-        </section>
-      )}
-      {tab === 'Sources' && editing !== undefined && (
-        <Builder
-          client={client}
-          initial={editing}
-          catalog={catalog}
-          infra={infra.data}
-          refresh={refresh}
-          close={() => navigate('Sources')}
-        />
+        </Suspense>
       )}
       {(tab === 'Credentials' || tab === 'Proxies') && (
         <Resources key={tab} client={client} catalog={catalog} proxy={tab === 'Proxies'} refresh={refresh} />
       )}
       {(tab === 'Overview' || tab === 'Events') && events.data && (
-        <section className="panel stack">
-          <div className="row">
-            <h2>Recently received events</h2>
+        <section className={panelStack}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">Recently received events</h2>
             {tab === 'Overview' && (
-              <button className="link" onClick={() => navigate('Events')}>
+              <Button variant="ghost" size="2" color="gray" type="submit" className="nodrag" onClick={() => navigate('Events')}>
                 View incoming events →
-              </button>
+              </Button>
             )}
           </div>
           <Table
@@ -593,9 +578,9 @@ function Dashboard({
         </section>
       )}
       {tab === 'Delivery jobs' && jobs.data && (
-        <section className="panel stack">
-          <div className="row">
-            <h2>Recent deliveries</h2>
+        <section className={panelStack}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">Recent deliveries</h2>
           </div>
           <Table
             columns={['Delivery ID', 'Action ID', 'Status', 'Attempts', 'Correlation ID']}

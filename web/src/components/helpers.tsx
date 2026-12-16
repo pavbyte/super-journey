@@ -22,13 +22,13 @@ export function useTask() {
     }
   }
   const feedback = busy ? (
-    <p role="status" className="toast">
+    <p role="status" className="rounded-md bg-zinc-800 p-2">
       Working…
     </p>
   ) : error ? (
     <p role="alert">{error}</p>
   ) : note ? (
-    <p role="status" className="success">
+    <p role="status" className="rounded-md bg-emerald-950 p-3 text-emerald-200">
       {note}
     </p>
   ) : null

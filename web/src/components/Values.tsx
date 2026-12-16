@@ -1,3 +1,5 @@
+import { TextField, Button } from '@radix-ui/themes'
+import { fieldLabel, nativeControl, formRow } from './layout'
 import { Add, Choice, Num, Options, Remove } from './Shared'
 import { replace } from './helpers'
 import type { KV, Resource } from '../model'
@@ -18,8 +20,8 @@ export function Value({
 }) {
   const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof (value ?? '')
   return (
-    <div className="stack compact">
-      <div className="line">
+    <div className="grid min-w-0 content-start gap-4 gap-2">
+      <div className={formRow}>
         <Choice
           label={`${label} type`}
           options={Object.keys(defaults)}
@@ -27,9 +29,9 @@ export function Value({
           onChange={(t) => onChange(defaults[t])}
         />
         {type === 'string' && (
-          <label>
+          <label className={fieldLabel}>
             {label}
-            <input value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />
+            <TextField.Root className="nodrag min-w-0" value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />
           </label>
         )}
         {type === 'boolean' && (
@@ -41,9 +43,9 @@ export function Value({
           />
         )}
         {type === 'number' && (
-          <label>
+          <label className={fieldLabel}>
             {label}
-            <input
+            <TextField.Root className="nodrag min-w-0"
               type="number"
               step="any"
               required
@@ -55,9 +57,9 @@ export function Value({
       </div>
       {type === 'object' && <Properties value={value as ObjectValue} onChange={onChange} />}
       {Array.isArray(value) && (
-        <div className="nested stack">
+        <div className="rounded-lg border border-zinc-700 bg-zinc-950/50 p-3 grid min-w-0 content-start gap-4">
           {value.map((v, i) => (
-            <div className="line" key={i}>
+            <div className={formRow} key={i}>
               <Value
                 label={`Item ${i + 1}`}
                 value={v}
@@ -87,12 +89,12 @@ export function Properties({
   const update = (i: number, pair?: [string, unknown]) =>
     onChange(Object.fromEntries(replace(entries, i, pair)))
   return (
-    <div className="stack nested">
+    <div className="grid min-w-0 content-start gap-4 rounded-lg border border-zinc-700 bg-zinc-950/50 p-3">
       {entries.map(([k, v], i) => (
-        <div key={i} className="line">
-          <label>
+        <div key={i} className={formRow}>
+          <label className={fieldLabel}>
             Key
-            <input
+            <TextField.Root className="nodrag min-w-0"
               required
               value={k}
               onChange={(e) => {
@@ -105,25 +107,24 @@ export function Properties({
           <Remove onClick={() => update(i)} />
         </div>
       ))}
-      <div className="line">
-        <button
+      <div className={formRow}>
+        <Button variant="soft" size="2" color="gray"
           type="button"
-          className="ghost"
+          className="nodrag"
           disabled={Object.hasOwn(value, '')}
           onClick={() => onChange({ ...value, '': '' })}
         >
           + Property
-        </button>
+        </Button>
         {fields.map((name) => (
-          <button
-            className="link"
+          <Button variant="ghost" color="gray"
             type="button"
             key={name}
             disabled={Object.hasOwn(value, name)}
             onClick={() => onChange({ ...value, [name]: `{{event.${name}}}` })}
           >
             + {name}
-          </button>
+          </Button>
         ))}
       </div>
     </div>
@@ -141,18 +142,18 @@ export function Pairs({
   onChange: (items: KV[]) => void
 }) {
   return (
-    <div className="stack compact">
+    <div className="grid min-w-0 content-start gap-4 gap-2">
       {items.map((pair, i) => {
         const patch = (p: Partial<KV>) => onChange(replace(items, i, { ...pair, ...p }))
         return (
-          <div key={i} className="line">
-            <label>
+          <div key={i} className={formRow}>
+            <label className={fieldLabel}>
               {label} name
-              <input required value={pair.key} onChange={(e) => patch({ key: e.target.value })} />
+              <TextField.Root className="nodrag min-w-0" required value={pair.key} onChange={(e) => patch({ key: e.target.value })} />
             </label>
-            <label>
+            <label className={fieldLabel}>
               Credential
-              <select
+              <select className={nativeControl}
                 value={pair.credential_ref ?? ''}
                 onChange={(e) => patch({ credential_ref: e.target.value || undefined, value: '' })}
               >
@@ -161,9 +162,9 @@ export function Pairs({
               </select>
             </label>
             {!pair.credential_ref && (
-              <label>
+              <label className={fieldLabel}>
                 Value
-                <input
+                <TextField.Root className="nodrag min-w-0"
                   value={pair.value}
                   onChange={(e) => patch({ value: e.target.value })}
                   placeholder="Non-secret value"
@@ -190,9 +191,9 @@ export function Statuses({
   onChange: (items: number[]) => void
 }) {
   return (
-    <div className="line">
+    <div className={formRow}>
       {items.map((status, i) => (
-        <div className="line" key={i}>
+        <div className={formRow} key={i}>
           <Num
             label={label}
             value={status}

@@ -1,0 +1,5 @@
+export const fieldLabel = 'grid min-w-0 gap-1.5 text-sm font-medium'
+export const nativeControl = 'nodrag min-w-0 w-full rounded-md border border-zinc-600 bg-zinc-900 px-2.5 py-1.5 text-sm text-zinc-100 focus:border-neutral-400 focus:outline-none'
+export const fieldGrid = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-4'
+export const formRow = 'flex flex-wrap items-end gap-3 [&>label]:grow'
+export const panelStack = 'rounded-xl border border-zinc-700 bg-zinc-900 p-5 grid min-w-0 content-start gap-4'

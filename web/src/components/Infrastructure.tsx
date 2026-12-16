@@ -1,3 +1,5 @@
+import { TextField, Button } from '@radix-ui/themes'
+import { fieldLabel, nativeControl, fieldGrid, formRow } from './layout'
 import { useState } from 'react'
 import type { Client } from '../api'
 import { binding, type Infra } from '../model'
@@ -22,7 +24,7 @@ export function Infrastructure({
   const switching = mode !== infra.mode
   return (
     <form
-      className="panel stack"
+      className="grid gap-4 rounded-xl border border-zinc-700 bg-zinc-900 p-5"
       autoComplete="off"
       onChange={(e) => {
         if (e.target instanceof HTMLInputElement && e.target.name === 'confirm') return
@@ -67,8 +69,8 @@ export function Infrastructure({
         })
       }}
     >
-      <div className="row">
-        <h2>{infra.mode === 'platform' ? 'Current storage: Ingestra defaults' : 'Current storage: your Postgres and Kafka'}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">{infra.mode === 'platform' ? 'Current storage: Ingestra defaults' : 'Current storage: your Postgres and Kafka'}</h2>
         <Badge status={infra.status} />
       </div>
       <p>
@@ -76,11 +78,11 @@ export function Infrastructure({
         {infra.last_checked_at ? new Date(infra.last_checked_at).toLocaleString() : 'Not yet checked'} · Topic
         prefix: <code>{infra.topic_prefix || '—'}</code>
       </p>
-      <fieldset className="stack" disabled={busy}>
-        <div className="grid">
+      <fieldset className="grid min-w-0 content-start gap-4" disabled={busy}>
+        <div className={fieldGrid}>
           {(['platform', 'byo'] as const).map((m) => (
-            <label key={m} className={'radio ' + (mode === m ? 'selected' : '')}>
-              <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} />
+            <label key={m} className="flex items-center gap-2 rounded-lg border border-zinc-700 p-3 has-[:checked]:border-neutral-400">
+              <input className="nodrag size-4 accent-neutral-400" type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} />
               {m === 'platform' ? 'Use default storage' : 'Connect my own Postgres and Kafka'}
             </label>
           ))}
@@ -90,63 +92,63 @@ export function Infrastructure({
             <p>
               To change an existing connection, enter all its details again. Ingestra doesn’t display saved credentials.
             </p>
-            <h3>Postgres</h3>
-            <div className="grid">
-              <label>
+            <h3 className="font-semibold">Postgres</h3>
+            <div className={fieldGrid}>
+              <label className={fieldLabel}>
                 Host
-                <input name="pg_host" required placeholder="db.example.com" pattern="\S+" />
+                <TextField.Root className="nodrag min-w-0" name="pg_host" required placeholder="db.example.com" pattern="\S+" />
               </label>
-              <label>
+              <label className={fieldLabel}>
                 Port
-                <input name="pg_port" type="number" required defaultValue="5432" min="1" max="65535" />
+                <TextField.Root className="nodrag min-w-0" name="pg_port" type="number" required defaultValue="5432" min="1" max="65535" />
               </label>
-              <label>
+              <label className={fieldLabel}>
                 Database
-                <input name="pg_database" required />
+                <TextField.Root className="nodrag min-w-0" name="pg_database" required />
               </label>
-              <label>
+              <label className={fieldLabel}>
                 User
-                <input name="pg_user" required />
+                <TextField.Root className="nodrag min-w-0" name="pg_user" required />
               </label>
-              <label>
+              <label className={fieldLabel}>
                 Password
-                <input name="pg_password" type="password" autoComplete="new-password" required />
+                <TextField.Root className="nodrag min-w-0" name="pg_password" type="password" autoComplete="new-password" required />
               </label>
-              <label className="check">
-                <input name="pg_tls" type="checkbox" defaultChecked />
+              <label className="flex items-center gap-2">
+                <input className="nodrag size-4 accent-neutral-400" name="pg_tls" type="checkbox" defaultChecked />
                 Postgres TLS
               </label>
             </div>
-            <h3>Kafka</h3>
-            <label>
+            <h3 className="font-semibold">Kafka</h3>
+            <label className={fieldLabel}>
               Bootstrap brokers · comma or newline separated
-              <textarea name="brokers" required placeholder="broker-1:9092, broker-2:9092" />
+              <textarea className={nativeControl} name="brokers" required placeholder="broker-1:9092, broker-2:9092" />
             </label>
-            <div className="grid">
-              <label>
+            <div className={fieldGrid}>
+              <label className={fieldLabel}>
                 Base topic prefix
-                <input
+                <TextField.Root className="nodrag min-w-0"
                   name="topic_prefix"
                   required
                   pattern="[A-Za-z0-9_\-][A-Za-z0-9._\-]{0,127}"
                   defaultValue={infra.topic_prefix?.replace(/\.[0-9a-f]{64}\.$/, '.') || 'ingestra.'}
                 />
               </label>
-              <label className="check">
-                <input name="kafka_tls" type="checkbox" defaultChecked />
+              <label className="flex items-center gap-2">
+                <input className="nodrag size-4 accent-neutral-400" name="kafka_tls" type="checkbox" defaultChecked />
                 Kafka TLS
               </label>
               <Check label="Use SASL" checked={sasl} onChange={setSasl} />
             </div>
             {sasl && (
-              <div className="grid">
-                <label>
+              <div className={fieldGrid}>
+                <label className={fieldLabel}>
                   SASL user
-                  <input name="sasl_user" required />
+                  <TextField.Root className="nodrag min-w-0" name="sasl_user" required />
                 </label>
-                <label>
+                <label className={fieldLabel}>
                   SASL password
-                  <input name="sasl_password" type="password" autoComplete="new-password" required />
+                  <TextField.Root className="nodrag min-w-0" name="sasl_password" type="password" autoComplete="new-password" required />
                 </label>
               </div>
             )}
@@ -154,20 +156,20 @@ export function Infrastructure({
               Use 1–32 host:port addresses. TLS is required outside development. Ingestra adds a project
               identifier to the base topic prefix.
             </p>
-            <label>
+            <label className={fieldLabel}>
               CA certificate · optional
-              <textarea name="ca_cert" spellCheck={false} placeholder="PEM certificate" />
+              <textarea className={nativeControl} name="ca_cert" spellCheck={false} placeholder="PEM certificate" />
             </label>
           </>
         )}
-        <p className="warn">
+        <p className="rounded-md bg-amber-950 p-3 text-amber-200">
           Before switching storage, pause all active sources and wait for pending deliveries to finish.
           Existing data and source settings won’t move. Connecting your own database runs migrations that change its Postgres schema.
         </p>
         {feedback}
         {(switching || byo) && tested && (
-          <label className="check">
-            <input
+          <label className="flex items-center gap-2">
+            <input className="nodrag size-4 accent-neutral-400"
               type="checkbox"
               name="confirm"
               checked={confirmed}
@@ -176,14 +178,14 @@ export function Infrastructure({
             I understand that existing data and settings will stay in the previous storage.
           </label>
         )}
-        <div className="line">
-          <button className="ghost" value="test">
+        <div className={formRow}>
+          <Button variant="soft" size="2" color="gray" type="submit" className="nodrag" value="test">
             Test connection
-          </button>
+          </Button>
           {(switching || byo) && (
-            <button value="apply" disabled={!tested || !confirmed}>
+            <Button variant="solid" size="2" type="submit" className="nodrag" value="apply" disabled={!tested || !confirmed}>
               {byo ? 'Connect and update database schema' : 'Switch to default storage'}
-            </button>
+            </Button>
           )}
         </div>
       </fieldset>

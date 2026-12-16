@@ -1,10 +1,12 @@
+import { fieldLabel, nativeControl } from './layout'
+import { Button } from '@radix-ui/themes'
 import { useState } from 'react'
 import type { Action, Draft } from '../model'
 import type { EditorProps } from './Request'
 import { importCurl } from './curl'
 import { useTask } from './helpers'
 
-type Props = Pick<EditorProps, 'client' | 'catalog' | 'onCredential' | 'setImporting'> &
+type Props = Pick<EditorProps, 'client' | 'catalog' | 'onCredential' | 'setImporting'> & { inline?: boolean } &
   ({ target: 'poll'; apply: (patch: Partial<Draft>) => void } |
    { target: 'action'; apply: (patch: Partial<Action>) => void })
 
@@ -28,20 +30,16 @@ export function CurlImport(props: Props) {
       }
     })
   }
-  return (
-    <details className="nested" onToggle={e => {
-      if (!e.currentTarget.open) { setText(''); clear() }
-    }}>
-      <summary>Paste curl</summary>
-      <div className="stack compact">
+  const fields = (
+    <div className="grid min-w-0 content-start gap-4 gap-2">
         <p>
           Apply replaces the method, URL, headers, JSON body and authentication.
           {props.target === 'poll' ? ' Poll interval and proxy stay unchanged.' : ' Proxy and retry settings stay unchanged.'}
           {' '}Redirect flags are ignored.
         </p>
-        <label>
+        <label className={fieldLabel}>
           curl command
-          <textarea
+          <textarea className={nativeControl}
             rows={4}
             autoComplete="off"
             spellCheck={false}
@@ -55,9 +53,17 @@ export function CurlImport(props: Props) {
           Apply saves Authorization, X-API-Key or Basic auth as a project credential immediately.
           Remove other secrets before importing. No request is sent to the destination.
         </p>
-        <div><button type="button" disabled={busy || !text.trim()} onClick={submit}>Apply</button></div>
+        <div><Button variant="solid" size="2" className="nodrag" type="button" disabled={busy || !text.trim()} onClick={submit}>Apply</Button></div>
         {feedback}
-      </div>
+    </div>
+  )
+  if (props.inline) return fields
+  return (
+    <details className="rounded-lg border border-zinc-700 bg-zinc-950/50 p-3" onToggle={e => {
+      if (!e.currentTarget.open) { setText(''); clear() }
+    }}>
+      <summary className="cursor-pointer font-medium text-neutral-300">Paste curl</summary>
+      {fields}
     </details>
   )
 }

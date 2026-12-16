@@ -1,3 +1,5 @@
+import { TextField, Button } from '@radix-ui/themes'
+import { fieldLabel, formRow } from './layout'
 import { useState } from 'react'
 import { JsonTree } from '../JsonTree'
 import type { Client, Match, Preview } from '../api'
@@ -48,10 +50,10 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
   return (
     <>
       <p>
-        Skip this step to receive events without running actions. To use triggers, choose the fields to
+        Mapping is optional when receiving events without actions. To use triggers, choose the fields to
         keep and mark an identifier, such as an order ID, as the entity key. This tells Ingestra which records belong together.
       </p>
-      <label>
+      <label className={fieldLabel}>
         Upload sample JSON to choose fields without sending deliveries
         <input
           type="file"
@@ -69,9 +71,9 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
         />
       </label>
       {sourceID && (
-        <div className="line">
-          <button
-            className="ghost"
+        <div className={formRow}>
+          <Button variant="soft" size="2" color="gray"
+            className="nodrag"
             type="button"
             disabled={busy}
             onClick={() =>
@@ -85,12 +87,12 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
             }
           >
             Load latest sample
-          </button>
+          </Button>
           {sample && !sample.status && (
-            <button
+            <Button variant="soft" size="2" color="gray"
               type="button"
               disabled={busy}
-              className="ghost"
+              className="nodrag"
               onClick={() =>
                 run(async () => {
                   const saved = await client.capture(sourceID, sample.body)
@@ -99,17 +101,17 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
               }
             >
               Store sample for 1 hour
-            </button>
+            </Button>
           )}
         </div>
       )}
       {sample && (
-        <div className="nested stack">
-          <h3>{sample.status ? `HTTP ${sample.status} · ${sample.duration_ms} ms` : 'Sample payload'}</h3>
-          {sample.warning && <p className="warn">{sample.warning}</p>}
-          {sample.truncated && <p className="warn">This sample contains only part of the response. Some fields may be missing.</p>}
+        <div className="rounded-lg border border-zinc-700 bg-zinc-950/50 p-3 grid min-w-0 content-start gap-4">
+          <h3 className="font-semibold">{sample.status ? `HTTP ${sample.status} · ${sample.duration_ms} ms` : 'Sample payload'}</h3>
+          {sample.warning && <p className="rounded-md bg-amber-950 p-3 text-amber-200">{sample.warning}</p>}
+          {sample.truncated && <p className="rounded-md bg-amber-950 p-3 text-amber-200">This sample contains only part of the response. Some fields may be missing.</p>}
           <p>If the sample contains a list, select the list first. Then select each field you want to use.</p>
-          <div className="treebox">
+          <div className="max-h-72 overflow-auto rounded bg-zinc-950 p-2">
             <JsonTree data={sample.body} onSelect={pick} />
           </div>
           {error && <p role="alert">{error}</p>}
@@ -121,18 +123,18 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
             Remove sensitive data before sending it to Ingestra. Rules may store field values even if you
             turn on masking or turn off persistence.
           </p>
-          <div className="line">
-            <label>
+          <div className={formRow}>
+            <label className={fieldLabel}>
               Path to records in the JSON
-              <input
+              <TextField.Root className="nodrag min-w-0"
                 value={m.record_selector}
                 onChange={(e) => update({ ...m, record_selector: e.target.value })}
                 placeholder="$.data.alerts[*]"
               />
             </label>
-            <button className="ghost" type="button" onClick={() => update(undefined)}>
+            <Button variant="soft" size="2" color="gray" className="nodrag" type="button" onClick={() => update(undefined)}>
               Clear mapping
-            </button>
+            </Button>
           </div>
           {m.fields.map((f, i) => {
             function patch(value?: Partial<Field>) {
@@ -143,20 +145,22 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
               update({ ...m, fields, entity_key })
             }
             return (
-              <div className="nested stack" key={i}>
-                <div className="line">
-                  <label>
+              <div className="rounded-lg border border-zinc-700 bg-zinc-950/50 p-3 grid min-w-0 content-start gap-4" key={i}>
+                <div className={formRow}>
+                  <label className={fieldLabel}>
                     JSON field path
-                    <input
+                    <TextField.Root className="nodrag min-w-0"
+                      data-publish-field={`field-path-${i}`}
                       required
                       value={f.path}
                       placeholder="$.id"
                       onChange={(e) => patch({ path: e.target.value })}
                     />
                   </label>
-                  <label>
+                  <label className={fieldLabel}>
                     Field name for rules and actions
-                    <input
+                    <TextField.Root className="nodrag min-w-0"
+                      data-publish-field={`field-name-${i}`}
                       required
                       value={f.name}
                       pattern="[A-Za-z0-9_]+"
@@ -171,14 +175,15 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
                   />
                   <Remove onClick={() => patch()} />
                 </div>
-                <div className="line">
+                <div className={formRow}>
                   <Check
                     label="Entity key"
+                    field="entity-key"
                     checked={m.entity_key.includes(f.name)}
                     onChange={() => update({ ...m, entity_key: toggle(m.entity_key, f.name) })}
                   />
                   <Check label="Required" checked={f.required} onChange={(required) => patch({ required })} />
-                  <Check label="Persist value to track changes" checked={f.persist} onChange={(persist) => patch({ persist })} />
+                  <Check label="Persist value to track changes" field={`persist-${i}`} checked={f.persist} onChange={(persist) => patch({ persist })} />
                   <Check label="Mask value" checked={f.mask} onChange={(mask) => patch({ mask })} />
                   <Check
                     label="Default value"
@@ -194,7 +199,7 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
           })}
         </>
       )}
-      <div>
+      <div data-publish-field="add-field">
         <Add
           label="Mapped field"
           onClick={() =>
@@ -220,7 +225,7 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
               />
               {!first && (
                 <>
-                  <h3>Previous field values</h3>
+                  <h3 className="font-semibold">Previous field values</h3>
                   <Properties
                     value={old}
                     onChange={(v) => {
@@ -233,9 +238,8 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
             </>
           )}
           <div>
-            <button
+            <Button variant="ghost" color="gray"
               type="button"
-              className="ghost"
               disabled={busy || !sourceID}
               onClick={() =>
                 run(async () => {
@@ -262,7 +266,7 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
               }
             >
               Preview mapping & triggers
-            </button>
+            </Button>
           </div>
           {!sourceID && <p>Save the draft to preview mapped fields and see which triggers match.</p>}
           {current && preview && (
@@ -276,7 +280,7 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
                   Record {e.index + 1} · {e.field}: {e.message}
                 </p>
               ))}
-              <pre>{JSON.stringify(preview.Records, null, 2)}</pre>
+              <pre className="max-h-96 overflow-auto rounded bg-zinc-950 p-3 text-xs">{JSON.stringify(preview.Records, null, 2)}</pre>
               {matches?.map((r) => (
                 <p key={r.TriggerID}>
                   {r.TriggerID} · {r.Matched ? 'Matched' : 'Not matched'} · {r.Reason}

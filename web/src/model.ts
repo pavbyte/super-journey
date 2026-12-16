@@ -172,30 +172,41 @@ export function fieldFromPath(path: string, value: unknown, mapping: Mapping) {
     fields: [...mapping.fields, { name, path: relative, type, required: false, persist: false }],
   }
 }
-export function publishIssue(d: Draft) {
+type PublishIssue = {
+  message: string
+  field: string
+} & ({ section: 'source' | 'mapping' } | { section: 'trigger'; triggerID: string })
+
+export function sourcePublishIssue(d: Draft): PublishIssue | undefined {
   const m = d.mapping,
     fields = m?.fields ?? [],
     names = fields.map((f) => f.name)
-  if (
-    d.source_type === 'webhook' &&
-    (!d.webhook?.credential_ref || !d.webhook.path_suffix || d.webhook.path_suffix.includes('..'))
-  )
-    return 'In step 1, enter a valid webhook path and select a credential.'
+
+  if (d.source_type === 'webhook' && (!d.webhook?.credential_ref || !d.webhook.path_suffix || d.webhook.path_suffix.includes('..'))) {
+    const field = !d.webhook?.path_suffix || d.webhook.path_suffix.includes('..') ? 'webhook-path' : 'webhook-credential'
+    return { message: 'Enter a valid webhook path and select a credential.', section: 'source', field }
+  }
   if (m && (!m.entity_key?.length || m.entity_key.some((k) => !names.includes(k))))
-    return 'In step 2, select an entity key, such as an order ID, to identify related records.'
-  if (new Set(names).size !== fields.length || fields.some((f) => !f.name.trim() || !f.path.trim()))
-    return 'Give each mapped field a unique name and path.'
-  if (d.triggers?.length && !m) return 'Triggers need mapped fields and an entity key.'
+    return { message: 'Select an entity key, such as an order ID, to identify related records.', section: 'mapping', field: fields.length ? 'entity-key' : 'add-field' }
+  const invalidField = fields.findIndex((f, index) => !f.name.trim() || !f.path.trim() || names.indexOf(f.name) !== index)
+  if (invalidField !== -1)
+    return { message: 'Give each mapped field a unique name and path.', section: 'mapping', field: fields[invalidField].path.trim() ? `field-name-${invalidField}` : `field-path-${invalidField}` }
+  if (d.triggers?.length && !m)
+    return { message: 'Triggers need mapped fields and an entity key.', section: 'mapping', field: 'add-field' }
   for (const t of d.triggers ?? []) {
     if (!t.actions?.length || t.actions.some((id) => !d.actions?.some((a) => a.id === id)))
-      return `Select an action for ${t.name}.`
-    for (const c of t.conditions ?? []) {
+      return { message: `Select an action for ${t.name || 'the untitled trigger'}.`, section: 'trigger', triggerID: t.id, field: 'trigger-actions' }
+    for (const [index, c] of (t.conditions ?? []).entries()) {
       if (['new_entity', 'every', 'always'].includes(c.op)) continue
-      const f = fields.find((f) => f.name === c.field)
-      if (!f) return 'Select a mapped field for each condition.'
-      if (['changed', 'changed_to', 'transition'].includes(c.op) && !f.persist)
-        return `In step 2, select “Persist value to track changes” for ${f.name}.`
+      const fieldIndex = fields.findIndex((f) => f.name === c.field)
+      if (fieldIndex === -1)
+        return { message: 'Select a mapped field for each condition.', section: 'trigger', triggerID: t.id, field: `condition-field-${index}` }
+      if (['changed', 'changed_to', 'transition'].includes(c.op) && !fields[fieldIndex].persist)
+        return { message: `Select “Persist value to track changes” for ${c.field}.`, section: 'mapping', field: `persist-${fieldIndex}` }
     }
   }
-  return ''
+}
+
+export function publishIssue(d: Draft) {
+  return sourcePublishIssue(d)?.message ?? ''
 }

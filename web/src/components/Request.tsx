@@ -1,3 +1,5 @@
+import { TextField, Button } from '@radix-ui/themes'
+import { fieldLabel, nativeControl, fieldGrid, formRow } from './layout'
 import { useState } from 'react'
 import type { Client } from '../api'
 import { CurlImport } from './CurlImport'
@@ -25,9 +27,9 @@ export function Route({
   onChange: (id: string) => void
 }) {
   return (
-    <label>
+    <label className={fieldLabel}>
       Proxy
-      <select value={value || 'direct'} onChange={(e) => onChange(e.target.value)}>
+      <select className={nativeControl} value={value || 'direct'} onChange={(e) => onChange(e.target.value)}>
         <option value="direct">Direct connection</option>
         <Options items={proxies} value={value} />
       </select>
@@ -46,9 +48,9 @@ export function Credential({
   optional?: boolean
 }) {
   return (
-    <label>
+    <label className={fieldLabel}>
       Credential
-      <select required={!optional} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+      <select className={nativeControl} required={!optional} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
         <option value="">
           {optional ? 'None' : items.length ? 'Choose a credential' : 'Add a credential in Credentials first'}
         </option>
@@ -73,16 +75,17 @@ function Endpoint({
   const kind = config.auth_kind
   return (
     <>
-      <div className="grid">
+      <div className={fieldGrid}>
         <Choice
           label="Method"
           value={config.method}
           options={['POST', 'PUT', 'PATCH']}
           onChange={(method) => onChange({ method })}
         />
-        <label>
+        <label className={fieldLabel}>
           Webhook path
-          <input
+          <TextField.Root className="nodrag min-w-0"
+            data-publish-field="webhook-path"
             required
             pattern="[A-Za-z0-9_~.\-]+(?:/[A-Za-z0-9_~.\-]+)*"
             placeholder="alerts/production"
@@ -91,13 +94,13 @@ function Endpoint({
           />
         </label>
       </div>
-      <div className="line">
-        <label>
+      <div className={formRow}>
+        <label className={fieldLabel}>
           Webhook URL (available after publishing)
-          <input readOnly value={url} placeholder="Enter a webhook path to generate the URL" onFocus={(e) => e.target.select()} />
+          <TextField.Root className="nodrag min-w-0" readOnly value={url} placeholder="Enter a webhook path to generate the URL" onFocus={(e) => e.target.select()} />
         </label>
-        <button
-          className="ghost"
+        <Button variant="soft" size="2" color="gray"
+          className="nodrag"
           type="button"
           disabled={!url}
           onClick={async () => {
@@ -110,23 +113,25 @@ function Endpoint({
           }}
         >
           {copied === url && url ? 'Copied' : 'Copy URL'}
-        </button>
+        </Button>
       </div>
       {copied === 'manual' && <p>Select and copy the URL manually. Clipboard access is unavailable.</p>}
-      <div className="grid">
+      <div className={fieldGrid}>
         <Choice
           label="Authentication"
           value={kind}
           options={['api_key', 'bearer', 'hmac_sha256']}
           onChange={(auth_kind) => onChange({ auth_kind, credential_ref: undefined })}
         />
-        <Credential
-          items={credentials.filter((c) =>
-            kind === 'hmac_sha256' ? ['api_key', 'header', 'hmac_sha256'].includes(c.kind) : c.kind === kind,
-          )}
-          value={config.credential_ref}
-          onChange={(credential_ref) => onChange({ credential_ref })}
-        />
+        <div data-publish-field="webhook-credential">
+          <Credential
+            items={credentials.filter((c) =>
+              kind === 'hmac_sha256' ? ['api_key', 'header', 'hmac_sha256'].includes(c.kind) : c.kind === kind,
+            )}
+            value={config.credential_ref}
+            onChange={(credential_ref) => onChange({ credential_ref })}
+          />
+        </div>
         <Num
           label="HTTP status to return to the sender"
           value={config.response_status}
@@ -183,26 +188,27 @@ export function Request({
         />
       ) : (
         <>
-          <div className="line">
+          <div className={formRow}>
             <Choice
               label="Method"
               value={d.method}
               options={methods}
               onChange={(method) => change({ method })}
             />
-            <label className="wide">
+            <label className="min-w-[min(100%,14rem)] flex-1">
               Request URL (http or https)
-              <input
+              <TextField.Root className="nodrag min-w-0"
                 required
                 type="url"
                 pattern="https?://.+"
                 placeholder="http://api.example.com/alerts or https://..."
+                data-publish-field="request-url"
                 value={d.url}
                 onChange={(e) => change({ url: e.target.value })}
               />
             </label>
           </div>
-          <div className="grid">
+          <div className={fieldGrid}>
             <Num
               label="Time between API requests (seconds)"
               value={d.interval_sec}
@@ -229,9 +235,9 @@ export function Request({
               />
             )}
             {kind === 'api_key' && (
-              <label>
+              <label className={fieldLabel}>
                 API key header
-                <input
+                <TextField.Root className="nodrag min-w-0"
                   value={d.auth?.header_name ?? ''}
                   placeholder="X-API-Key"
                   onChange={(e) => change({ auth: { ...d.auth, kind, header_name: e.target.value } })}
@@ -240,7 +246,7 @@ export function Request({
             )}
           </div>
           {d.query?.some((q) => q.credential_ref) && (
-            <p className="warn">
+            <p className="rounded-md bg-amber-950 p-3 text-amber-200">
               Query credentials appear in the request URL and may be logged by proxies or the destination.
               Use a header when possible.
             </p>
@@ -267,9 +273,9 @@ export function Request({
               <Add label="Request body" onClick={() => change({ body: {} })} />
             </div>
           ) : (
-            <div className="nested stack">
-              <div className="row">
-                <h3>Request body</h3>
+            <div className="rounded-lg border border-zinc-700 bg-zinc-950/50 p-3 grid min-w-0 content-start gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-semibold">Request body</h3>
                 <Remove onClick={() => change({ body: undefined })} />
               </div>
               <Value label="Body" value={d.body} onChange={(body) => change({ body })} />

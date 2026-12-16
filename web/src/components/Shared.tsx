@@ -1,4 +1,7 @@
+import { TextField, Button, Badge as StatusBadge, Table as DataTable } from '@radix-ui/themes'
+import { fieldLabel, nativeControl } from './layout'
 import { useState, type ReactNode } from 'react'
+import { Search } from 'lucide-react'
 import type { Resource } from '../model'
 
 export function Badge({ status }: { status: string }) {
@@ -6,8 +9,8 @@ export function Badge({ status }: { status: string }) {
     ? 'green'
     : /failed|error|dead_letter/.test(status)
       ? 'red'
-      : /pending|retry|processing|provisioning/.test(status) ? 'amber' : ''
-  return <span className={'badge ' + tone}>{status.replaceAll('_', ' ')}</span>
+      : /pending|retry|processing|provisioning/.test(status) ? 'amber' : 'gray'
+  return <StatusBadge color={tone}>{status.replaceAll('_', ' ')}</StatusBadge>
 }
 
 export function Table({
@@ -36,14 +39,11 @@ export function Table({
   return rows.length || (search && (query || filter)) ? (
     <>
     {search && (
-      <div className="tools">
-        <label className="search">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
-          </svg>
-          <input type="search" aria-label={search} placeholder={search} value={query} onChange={e => setQuery(e.target.value)} />
-        </label>
-        <select aria-label="Filter by status" value={filter} onChange={e => setFilter(e.target.value)}>
+      <div className="flex flex-wrap items-center gap-3">
+        <TextField.Root type="search" aria-label={search} placeholder={search} value={query} onChange={e => setQuery(e.target.value)}>
+          <TextField.Slot><Search size={16} /></TextField.Slot>
+        </TextField.Root>
+        <select className={nativeControl + ' max-w-48'} aria-label="Filter by status" value={filter} onChange={e => setFilter(e.target.value)}>
           <option value="">All statuses</option>
           {[...statuses].sort().map(s => <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}
         </select>
@@ -51,39 +51,39 @@ export function Table({
       </div>
     )}
     {visible.length ? (
-    <div className="table-wrap">
-      <div className="scroll" tabIndex={0} aria-label={columns.join(', ')} role="region">
-        <table>
-          <thead>
-            <tr>
+    <div className="min-w-0">
+      <div className="overflow-x-auto" tabIndex={0} aria-label={columns.join(', ')} role="region">
+        <DataTable.Root>
+          <DataTable.Header>
+            <DataTable.Row>
               {columns.map((k) => (
-                <th scope="col" key={k}>{k}</th>
+                <DataTable.ColumnHeaderCell scope="col" key={k}>{k}</DataTable.ColumnHeaderCell>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </DataTable.Row>
+          </DataTable.Header>
+          <DataTable.Body>
             {visible.map(row => (
-              <tr key={row.id}>
+              <DataTable.Row key={row.id}>
                 {row.cells.map((value, j) => (
-                  <td key={j} data-label={columns[j]} className={mono.includes(j) ? 'mono' : undefined}>
+                  <DataTable.Cell key={j} data-label={columns[j]} className={mono.includes(j) ? 'font-mono' : undefined}>
                     {value}
-                  </td>
+                  </DataTable.Cell>
                 ))}
-              </tr>
+              </DataTable.Row>
             ))}
-          </tbody>
-        </table>
+          </DataTable.Body>
+        </DataTable.Root>
       </div>
     </div>
     ) : (
-      <div className="empty">
+      <div className="rounded-lg border border-dashed border-zinc-700 p-8 text-center text-zinc-400">
         <strong>No results match your search and filters.</strong>
-        <button className="link" onClick={() => { setQuery(''); setFilter('') }}>Clear filters</button>
+        <Button variant="ghost" size="2" color="gray" type="submit" className="nodrag" onClick={() => { setQuery(''); setFilter('') }}>Clear filters</Button>
       </div>
     )}
     </>
   ) : (
-    <p className="empty">
+    <p className="rounded-lg border border-dashed border-zinc-700 p-8 text-center text-zinc-400">
       {empty}
     </p>
   )
@@ -131,9 +131,9 @@ export function Choice({
   onChange: (v: string) => void
 }) {
   return (
-    <label>
+    <label className={fieldLabel}>
       {label}
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <select className={nativeControl} value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map((v) => (
           <option key={v} value={v}>
             {optionLabels[v] ?? v.replaceAll('_', ' ')}
@@ -158,9 +158,9 @@ export function Num({
   onChange: (v: number) => void
 }) {
   return (
-    <label>
+    <label className={fieldLabel}>
       {label}
-      <input
+      <TextField.Root className="nodrag min-w-0"
         required
         type="number"
         min={min}
@@ -176,14 +176,16 @@ export function Check({
   label,
   checked,
   onChange,
+  field,
 }: {
   label: string
   checked?: boolean
   onChange: (v: boolean) => void
+  field?: string
 }) {
   return (
-    <label className="check">
-      <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
+    <label className="flex items-center gap-2">
+      <input className="nodrag size-4 accent-neutral-400" type="checkbox" data-publish-field={field} checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
       {label}
     </label>
   )
@@ -191,16 +193,16 @@ export function Check({
 
 export function Remove({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" className="link danger" onClick={onClick}>
+    <Button variant="ghost" size="2" color="red" type="button" className="nodrag" onClick={onClick}>
       Remove
-    </button>
+    </Button>
   )
 }
 
 export function Add({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" className="ghost" onClick={onClick}>
+    <Button variant="soft" size="2" color="gray" type="button" className="nodrag" onClick={onClick}>
       + {label}
-    </button>
+    </Button>
   )
 }

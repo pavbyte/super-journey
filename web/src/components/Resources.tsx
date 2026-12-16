@@ -1,3 +1,5 @@
+import { TextField, Button } from '@radix-ui/themes'
+import { fieldLabel, nativeControl, fieldGrid, panelStack } from './layout'
 import { useState } from 'react'
 import type { Client } from '../api'
 import type { Catalog } from '../model'
@@ -23,10 +25,10 @@ export function Resources({
   const { proxies, credentials } = catalog
   const state = (enabled: boolean) => enabled ? 'enabled' : 'disabled'
   return (
-    <section className="panel stack">
-      <div className="row">
-        <h2>{proxy ? 'Saved proxies' : 'Saved credentials'}</h2>
-        <button
+    <section className={panelStack}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">{proxy ? 'Saved proxies' : 'Saved credentials'}</h2>
+        <Button variant="solid" size="2" type="submit" className="nodrag"
           disabled={busy}
           onClick={() => {
             setCreating(!creating)
@@ -35,7 +37,7 @@ export function Resources({
           }}
         >
           {creating ? 'Cancel' : `+ Add ${title}`}
-        </button>
+        </Button>
       </div>
       {creating && (
         <form
@@ -68,37 +70,37 @@ export function Resources({
             })
           }}
         >
-          <fieldset disabled={busy} className="stack">
-            <div className="grid">
-              <label>
+          <fieldset disabled={busy} className="grid min-w-0 content-start gap-4">
+            <div className={fieldGrid}>
+              <label className={fieldLabel}>
                 Name
-                <input name="name" required placeholder={proxy ? 'Office proxy' : 'Billing API'} />
+                <TextField.Root className="nodrag min-w-0" name="name" required placeholder={proxy ? 'Office proxy' : 'Billing API'} />
               </label>
               {proxy ? (
                 <>
-                  <label>
+                  <label className={fieldLabel}>
                     Protocol
-                    <select name="kind">
+                    <select className={nativeControl} name="kind">
                       <option>http</option>
                       <option>https</option>
                       <option>socks5</option>
                     </select>
                   </label>
-                  <label>
+                  <label className={fieldLabel}>
                     Host
-                    <input name="host" required pattern="\S+" placeholder="proxy.example.com" />
+                    <TextField.Root className="nodrag min-w-0" name="host" required pattern="\S+" placeholder="proxy.example.com" />
                   </label>
-                  <label>
+                  <label className={fieldLabel}>
                     Port
-                    <input name="port" required type="number" min="1" max="65535" defaultValue="8080" />
+                    <TextField.Root className="nodrag min-w-0" name="port" required type="number" min="1" max="65535" defaultValue="8080" />
                   </label>
-                  <label>
+                  <label className={fieldLabel}>
                     Connect timeout (ms)
-                    <input name="timeout" required type="number" min="1" defaultValue="5000" />
+                    <TextField.Root className="nodrag min-w-0" name="timeout" required type="number" min="1" defaultValue="5000" />
                   </label>
-                  <label>
+                  <label className={fieldLabel}>
                     Basic authentication
-                    <select name="credential">
+                    <select className={nativeControl} name="credential">
                       <option value="">None</option>
                       <Options items={credentials.filter((c) => c.kind === 'basic')} />
                     </select>
@@ -113,14 +115,14 @@ export function Resources({
                     onChange={setKind}
                   />
                   {kind === 'basic' && (
-                    <label>
+                    <label className={fieldLabel}>
                       Username
-                      <input name="username" required />
+                      <TextField.Root className="nodrag min-w-0" name="username" required />
                     </label>
                   )}
-                  <label>
+                  <label className={fieldLabel}>
                     {kind === 'basic' ? 'Password' : kind === 'bearer' ? 'Bearer token' : kind === 'api_key' ? 'API key or signing secret' : 'Header value'}
-                    <input required name="secret" type="password" autoComplete="new-password" />
+                    <TextField.Root className="nodrag min-w-0" required name="secret" type="password" autoComplete="new-password" />
                   </label>
                 </>
               )}
@@ -129,14 +131,14 @@ export function Resources({
               <p>For a signed webhook, choose “API key” and enter the signing secret. You won’t be able to view the secret after you save it.</p>
             )}
             <div>
-              <button>Save {title}</button>
+              <Button variant="solid" size="2" type="submit" className="nodrag">Save {title}</Button>
             </div>
           </fieldset>
         </form>
       )}
       {testID && (
         <form
-          className="line"
+          className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
             e.preventDefault()
             const url = String(new FormData(e.currentTarget).get('url'))
@@ -147,11 +149,11 @@ export function Resources({
             })
           }}
         >
-          <label>
+          <label className={fieldLabel}>
             Approved URL to test through {proxies.find((p) => p.id === testID)?.name}
-            <input name="url" type="url" required />
+            <TextField.Root className="nodrag min-w-0" name="url" type="url" required />
           </label>
-          <button disabled={busy}>Test connection</button>
+          <Button variant="solid" size="2" type="submit" className="nodrag" disabled={busy}>Test connection</Button>
         </form>
       )}
       {feedback}
@@ -165,9 +167,9 @@ export function Resources({
             p.kind,
             `${p.host}:${p.port}`,
             <Badge key="status" status={state(p.enabled)} />,
-            <button
+            <Button variant="ghost" size="2" color="gray" type="submit"
               key={p.id}
-              className="link"
+              className="nodrag"
               disabled={busy || !p.enabled}
               onClick={() => {
                 setCreating(false)
@@ -176,7 +178,7 @@ export function Resources({
               }}
             >
               Test proxy
-            </button>,
+            </Button>,
           ] }))}
           empty="No proxies saved. Select “Add proxy” to set up a route you can choose for API polls and actions."
         />
@@ -189,7 +191,7 @@ export function Resources({
             name: `${c.name} ${c.kind} ${c.kind.replaceAll('_', ' ')}`,
             status: state(c.enabled),
             cells: [
-              <span className="key-name" key="name">
+              <span className="font-medium" key="name">
                 <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
                   <path d="M9.5 11a6.5 6.5 0 1 1 3.5 3.5L10 18H7v3H3v-4Z" />
                   <circle cx="16" cy="8" r="1" />
