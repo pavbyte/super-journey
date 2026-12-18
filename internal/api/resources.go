@@ -94,6 +94,9 @@ func (s *Server) handleCreateProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Enabled = true
 	if err := s.db.CreateProxy(r.Context(), &body); err != nil {
+		if writeSourceConflict(w, err) {
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "db_error", err.Error(), nil)
 		return
 	}
@@ -144,7 +147,7 @@ func (s *Server) handleTestProxy(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListSources(w http.ResponseWriter, r *http.Request) {
 	pid := chi.URLParam(r, "projectID")
-	list, err := s.db.ListSources(r.Context(), pid)
+	list, err := s.db.ListSourcesByArchive(r.Context(), pid, r.URL.Query().Get("archived") == "true")
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db_error", err.Error(), nil)
 		return
@@ -173,6 +176,9 @@ func (s *Server) handleCreateSource(w http.ResponseWriter, r *http.Request) {
 	draft.SourceType = body.SourceType
 	src, err := s.db.CreateSource(r.Context(), pid, body.Name, body.SourceType, draft)
 	if err != nil {
+		if writeSourceConflict(w, err) {
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "db_error", err.Error(), nil)
 		return
 	}
@@ -201,6 +207,9 @@ func (s *Server) handleUpdateSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.db.UpdateSourceDraft(r.Context(), pid, sid, body.Draft); err != nil {
+		if writeSourceConflict(w, err) {
+			return
+		}
 		writeError(w, http.StatusBadRequest, "update_failed", err.Error(), nil)
 		return
 	}
@@ -292,6 +301,9 @@ func (s *Server) handlePublishSource(w http.ResponseWriter, r *http.Request) {
 	}
 	ver, err := s.db.PublishSource(r.Context(), pid, sid, u.ID)
 	if err != nil {
+		if writeSourceConflict(w, err) {
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "publish_failed", err.Error(), nil)
 		return
 	}
@@ -369,6 +381,9 @@ func (s *Server) handlePauseSource(w http.ResponseWriter, r *http.Request) {
 	pid := chi.URLParam(r, "projectID")
 	sid := chi.URLParam(r, "sourceID")
 	if err := s.db.SetSourceStatus(r.Context(), pid, sid, "paused"); err != nil {
+		if writeSourceConflict(w, err) {
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "pause_failed", err.Error(), nil)
 		return
 	}
@@ -381,6 +396,9 @@ func (s *Server) handleResumeSource(w http.ResponseWriter, r *http.Request) {
 	pid := chi.URLParam(r, "projectID")
 	sid := chi.URLParam(r, "sourceID")
 	if err := s.db.SetSourceStatus(r.Context(), pid, sid, "active"); err != nil {
+		if writeSourceConflict(w, err) {
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "resume_failed", err.Error(), nil)
 		return
 	}

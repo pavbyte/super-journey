@@ -1,3 +1,4 @@
+import { Textarea } from '@mantine/core'
 import { useState } from 'react'
 import type { Action, Draft } from '../model'
 import type { EditorProps } from './Request'
@@ -41,7 +42,7 @@ export function CurlImport(props: Props) {
         </p>
         <label>
           curl command
-          <textarea
+          <Textarea
             rows={4}
             autoComplete="off"
             spellCheck={false}

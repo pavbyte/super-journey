@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Background, Controls, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import './flow.css'
@@ -11,6 +11,7 @@ import { Palette } from './Palette'
 import { components, componentType, type ComponentKey } from './components'
 
 const nodeTypes = { component: ComponentNode }
+const fitOptions = { maxZoom: 1, padding: 0.12 }
 type Props = {
   editor: EditorProps
   name: string
@@ -27,9 +28,17 @@ export default function VisualBuilder(props: Props) {
 }
 
 function Canvas({ editor, name, rename, locked, disabled, switchType, sourceFields, mappingFields }: Props) {
-  const { draft, change } = editor
+  const { draft, change, readOnly } = editor
+  const editable = !disabled && !readOnly
+  const [collapsedOverrides, setCollapsedOverrides] = useState<Record<string, boolean>>({})
   const { nodes, edges } = draftToFlow(draft)
-  const { screenToFlowPosition, setCenter } = useReactFlow()
+  const { screenToFlowPosition, setCenter, fitView } = useReactFlow()
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 760px)')
+    const refit = () => { void fitView(fitOptions) }
+    mobile.addEventListener('change', refit)
+    return () => mobile.removeEventListener('change', refit)
+  }, [fitView])
   const [selected, setSelected] = useState<string[]>([])
   const [measured, setMeasured] = useState<Record<string, Card['measured']>>({})
   const layout = draft.layout?.nodes ?? {}
@@ -37,10 +46,11 @@ function Canvas({ editor, name, rename, locked, disabled, switchType, sourceFiel
   const actions = draft.actions ?? []
 
   function focus(point: Point) {
-    void setCenter(point.x + 180, point.y + 235, { zoom: 1, duration: 240 })
+    const zoom = Math.min(1, (window.innerWidth - 60) / 360)
+    void setCenter(point.x + 180, point.y + 235, { zoom, duration: 240 })
   }
   function add(component: ComponentKey, drop?: Point, copy?: string) {
-    if (disabled) return
+    if (!editable) return
     if (component !== 'trigger' && component !== 'action') {
       const id = component === 'mapping' ? 'mapping' : 'source'
       const current = nodes.find(n => n.id === id)!
@@ -77,7 +87,8 @@ function Canvas({ editor, name, rename, locked, disabled, switchType, sourceFiel
   }
 
   const cards: Card[] = nodes.map(node => {
-    const { id, position, data: { kind, key, collapsed } } = node
+    const { id, position, data: { kind, key } } = node
+    const collapsed = readOnly ? collapsedOverrides[id] ?? node.data.collapsed : node.data.collapsed
     const component = kind === 'source' ? draft.source_type : kind
     const title = kind === 'source' ? name : kind === 'mapping' ? `${draft.mapping?.fields?.length ?? 0} fields`
       : (kind === 'trigger' ? triggers : actions).find(item => item.id === key)?.name ?? ''
@@ -87,16 +98,19 @@ function Canvas({ editor, name, rename, locked, disabled, switchType, sourceFiel
       if (kind === 'action') change({ actions: actions.map(a => a.id === key ? { ...a, name: value } : a) })
     }
     return {
-      ...node, measured: measured[id], selected: selected.includes(id),
+      ...node, measured: measured[id], selected: selected.includes(id), deletable: editable && node.deletable,
       data: {
-        component, title, collapsed,
+        component, title, collapsed, readOnly,
         placeholder: key || 'Source name',
-        editTitle: kind === 'mapping' || (kind === 'source' && locked) ? undefined : editTitle,
+        editTitle: readOnly || kind === 'mapping' || (kind === 'source' && locked) ? undefined : editTitle,
         fields: kind === 'source' ? sourceFields : kind === 'mapping' ? mappingFields
           : kind === 'trigger' ? <Triggers {...editor} only={key} /> : <Actions {...editor} only={key} />,
-        toggle: () => change({ layout: { nodes: { ...layout, [id]: { ...position, collapsed: !collapsed } } } }),
-        duplicate: key ? () => add(component, undefined, key) : undefined,
-        remove: key ? () => change(removeItems(draft, [id], [])) : undefined,
+        toggle: () => {
+          if (readOnly) setCollapsedOverrides(previous => ({ ...previous, [id]: !collapsed }))
+          else change({ layout: { nodes: { ...layout, [id]: { ...position, collapsed: !collapsed } } } })
+        },
+        duplicate: !readOnly && key ? () => add(component, undefined, key) : undefined,
+        remove: !readOnly && key ? () => change(removeItems(draft, [id], [])) : undefined,
       },
     }
   })
@@ -114,25 +128,27 @@ function Canvas({ editor, name, rename, locked, disabled, switchType, sourceFiel
   }
   return (
     <section className="flow-workspace" aria-label="Visual builder">
-      <Palette add={add} locked={locked ? draft.source_type : undefined} />
+      {!readOnly && <Palette add={add} locked={locked ? draft.source_type : undefined} />}
       <div className="flow-stage" inert={disabled}
         onDragOver={event => {
-          if (event.dataTransfer.types.includes(componentType)) {
+          if (editable && event.dataTransfer.types.includes(componentType)) {
             event.preventDefault()
             event.dataTransfer.dropEffect = 'copy'
           }
         }}
         onDrop={event => {
           event.preventDefault()
+          if (!editable) return
           const key = event.dataTransfer.getData(componentType)
           if (Object.hasOwn(components, key)) {
             add(key as ComponentKey, screenToFlowPosition({ x: event.clientX, y: event.clientY }))
           }
         }}>
         <ReactFlow<Card>
-          nodes={cards} edges={edges.map(e => ({ ...e, selected: selected.includes(e.id) }))}
-          nodeTypes={nodeTypes} fitView fitViewOptions={{ maxZoom: 1, padding: 0.12 }}
-          minZoom={0.2} maxZoom={1.5} deleteKeyCode={disabled ? null : ['Backspace', 'Delete']}
+          nodes={cards} edges={edges.map(e => ({ ...e, selected: selected.includes(e.id), deletable: editable && e.deletable }))}
+          nodesDraggable={editable} nodesConnectable={editable} edgesReconnectable={editable}
+          nodeTypes={nodeTypes} fitView fitViewOptions={fitOptions}
+          minZoom={0.2} maxZoom={1.5} deleteKeyCode={editable ? ['Backspace', 'Delete'] : null}
           onNodesChange={changes => {
             select(changes.getByType('select'))
             const sizes = changes.getByType('dimensions')
@@ -142,7 +158,7 @@ function Canvas({ editor, name, rename, locked, disabled, switchType, sourceFiel
               }))
             }
             const positions = changes.getByType('position')
-            if (disabled || !positions.length) return
+            if (!editable || !positions.length) return
             const moved = { ...layout }
             for (const c of positions) {
               if (c.position) moved[c.id] = { ...layout[c.id], ...c.position }
@@ -151,12 +167,12 @@ function Canvas({ editor, name, rename, locked, disabled, switchType, sourceFiel
           }}
           onEdgesChange={changes => select(changes.getByType('select'))}
           onDelete={({ nodes, edges }) => {
-            if (!disabled) change(removeItems(draft, nodes.map(n => n.id), edges))
+            if (editable) change(removeItems(draft, nodes.map(n => n.id), edges))
             setSelected([])
           }}
-          isValidConnection={link => canConnect(draft, link)}
-          onConnect={link => change(connect(draft, link))}>
-          <Background gap={20} size={1} color="#394451" />
+          isValidConnection={link => editable && canConnect(draft, link)}
+          onConnect={link => { if (editable) change(connect(draft, link)) }}>
+          <Background gap={20} size={1} color="var(--edge)" />
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>

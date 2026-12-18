@@ -15,7 +15,6 @@ import (
 	"github.com/ingestra/ingestra/internal/events"
 	"github.com/ingestra/ingestra/internal/ids"
 	"github.com/ingestra/ingestra/internal/sources"
-	"github.com/ingestra/ingestra/internal/storage"
 	"github.com/ingestra/ingestra/internal/tenancy"
 )
 
@@ -114,23 +113,10 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request, projectID
 		},
 		Payload: raw,
 	}
-	value, _ := json.Marshal(env)
-	topic := events.RawTopicForTier(draft.RawRetention)
-	part, off, err := s.kafka.Produce(r.Context(), topic, []byte(sourceID), value, map[string]string{
-		"event_id": eventID, "correlation_id": corr,
-	})
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "broker_unavailable", "kafka produce failed", nil)
+	if err := events.PublishRaw(r.Context(), s.db, s.kafka, env, draft.RawRetention); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "intake_unavailable", "source or broker unavailable", nil)
 		return
 	}
-	p32, o64 := part, off
-	topic = s.kafka.Topic(topic)
-	_ = s.db.InsertEvent(r.Context(), &storage.EventRow{
-		EventID: eventID, ProjectID: projectID, SourceID: sourceID, SourceType: "webhook",
-		ConfigVersion: *src.ActiveVersion, ReceivedAt: env.ReceivedAt, CorrelationID: corr,
-		Status: "accepted", KafkaTopic: &topic, KafkaPartition: &p32, KafkaOffset: &o64,
-		Metadata: mustJSON(env.Metadata),
-	})
 
 	status := http.StatusAccepted
 	if draft.Webhook != nil && draft.Webhook.ResponseStatus > 0 {

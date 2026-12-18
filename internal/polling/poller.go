@@ -148,12 +148,7 @@ func (p *Poller) execute(ctx context.Context, projectID, sourceID string) {
 		CorrelationID: corr, Metadata: map[string]any{"content_type": "application/json", "http_status": result.Status},
 		Payload: result.Body,
 	}
-	value, _ := json.Marshal(env)
-	topic := events.RawTopicForTier(draft.RawRetention)
-	part, off, err := p.Kafka.Produce(ctx, topic, []byte(sourceID), value, map[string]string{
-		"event_id": eventID, "correlation_id": corr,
-	})
-	if err != nil {
+	if err := events.PublishRaw(ctx, p.DB, p.Kafka, env, draft.RawRetention); err != nil {
 		msg := err.Error()
 		pe := &storage.PollExecution{
 			ID: execID, ProjectID: projectID, SourceID: sourceID, ConfigVersion: *src.ActiveVersion,
@@ -164,12 +159,6 @@ func (p *Poller) execute(ctx context.Context, projectID, sourceID string) {
 		p.release(ctx, sourceID, true)
 		return
 	}
-	topic = p.Kafka.Topic(topic)
-	_ = p.DB.InsertEvent(ctx, &storage.EventRow{
-		EventID: eventID, ProjectID: projectID, SourceID: sourceID, SourceType: "api_poll",
-		ConfigVersion: *src.ActiveVersion, ReceivedAt: start, CorrelationID: corr, Status: "accepted",
-		KafkaTopic: &topic, KafkaPartition: &part, KafkaOffset: &off, Metadata: mustJSON(env.Metadata),
-	})
 	pe := &storage.PollExecution{
 		ID: execID, ProjectID: projectID, SourceID: sourceID, ConfigVersion: *src.ActiveVersion,
 		StartedAt: start, FinishedAt: &finished, Status: "succeeded", HTTPStatus: &result.Status,
@@ -275,8 +264,3 @@ func acceptedStatus(d *sources.Draft, status int) bool {
 }
 
 func strPtr(s string) *string { return &s }
-
-func mustJSON(v any) []byte {
-	b, _ := json.Marshal(v)
-	return b
-}

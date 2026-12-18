@@ -45,18 +45,27 @@ type ChildRow struct {
 	CreatedAt     time.Time       `json:"created_at"`
 }
 
-func (d *DB) InsertEvent(ctx context.Context, e *EventRow) error {
+// Reserve the event before sending to Kafka. FOR SHARE serializes admission
+// with archive, pause and publish without holding a lock across broker I/O.
+func (d *DB) AdmitEvent(ctx context.Context, e *EventRow) error {
 	if e.Metadata == nil {
 		e.Metadata = []byte("{}")
 	}
-	_, err := d.Pool.Exec(ctx, `
+	return d.WithProjectTx(ctx, e.ProjectID, func(tx pgx.Tx) error {
+		var id string
+		if err := tx.QueryRow(ctx, `SELECT id FROM sources WHERE project_id=$1 AND id=$2
+			AND status='active' AND active_version=$3 FOR SHARE`, e.ProjectID, e.SourceID, e.ConfigVersion).Scan(&id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
 		INSERT INTO event_index (
 			event_id, project_id, source_id, source_type, config_version, received_at,
 			correlation_id, status, kafka_topic, kafka_partition, kafka_offset, metadata
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-		e.EventID, e.ProjectID, e.SourceID, e.SourceType, e.ConfigVersion, e.ReceivedAt,
-		e.CorrelationID, e.Status, e.KafkaTopic, e.KafkaPartition, e.KafkaOffset, e.Metadata)
-	return err
+			e.EventID, e.ProjectID, e.SourceID, e.SourceType, e.ConfigVersion, e.ReceivedAt,
+			e.CorrelationID, e.Status, e.KafkaTopic, e.KafkaPartition, e.KafkaOffset, e.Metadata)
+		return err
+	})
 }
 
 func (d *DB) InsertChild(ctx context.Context, tx pgx.Tx, c *ChildRow) error {

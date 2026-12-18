@@ -1,3 +1,4 @@
+import { NativeSelect, TextInput } from '@mantine/core'
 import { Add, Choice, Num, Options, Remove } from './Shared'
 import { replace } from './helpers'
 import type { KV, Resource } from '../model'
@@ -29,7 +30,7 @@ export function Value({
         {type === 'string' && (
           <label>
             {label}
-            <input value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />
+            <TextInput value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />
           </label>
         )}
         {type === 'boolean' && (
@@ -43,7 +44,7 @@ export function Value({
         {type === 'number' && (
           <label>
             {label}
-            <input
+            <TextInput
               type="number"
               step="any"
               required
@@ -92,7 +93,7 @@ export function Properties({
         <div key={i} className="line">
           <label>
             Key
-            <input
+            <TextInput
               required
               value={k}
               onChange={(e) => {
@@ -148,22 +149,22 @@ export function Pairs({
           <div key={i} className="line">
             <label>
               {label} name
-              <input required value={pair.key} onChange={(e) => patch({ key: e.target.value })} />
+              <TextInput required value={pair.key} onChange={(e) => patch({ key: e.target.value })} />
             </label>
             <label>
               Credential
-              <select
+              <NativeSelect
                 value={pair.credential_ref ?? ''}
                 onChange={(e) => patch({ credential_ref: e.target.value || undefined, value: '' })}
               >
                 <option value="">Literal value</option>
                 <Options items={credentials.filter((c) => c.kind !== 'basic')} value={pair.credential_ref} />
-              </select>
+              </NativeSelect>
             </label>
             {!pair.credential_ref && (
               <label>
                 Value
-                <input
+                <TextInput
                   value={pair.value}
                   onChange={(e) => patch({ value: e.target.value })}
                   placeholder="Non-secret value"

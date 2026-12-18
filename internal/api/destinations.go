@@ -68,9 +68,14 @@ func (s *Server) handleCreateConnection(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	id := ids.New("conn")
-	_, err := s.db.Pool.Exec(r.Context(), `
+	tag, err := s.db.Pool.Exec(r.Context(), `
 		INSERT INTO connections (id, project_id, name, kind, config, credential_id)
-		VALUES ($1,$2,$3,$4,$5,$6)`, id, pid, body.Name, body.Kind, body.Config, body.CredentialID)
+		SELECT $1,$2,$3,$4,$5,$6 WHERE $6::text IS NULL OR EXISTS (
+			SELECT FROM credentials WHERE project_id=$2 AND id=$6 FOR KEY SHARE)`, id, pid, body.Name, body.Kind, body.Config, body.CredentialID)
+	if err == nil && tag.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "missing_reference", "Select a credential in this project.", nil)
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db_error", err.Error(), nil)
 		return

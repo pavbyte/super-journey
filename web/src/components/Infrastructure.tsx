@@ -1,15 +1,18 @@
+import { Textarea, TextInput } from '@mantine/core'
 import { useState } from 'react'
-import type { Client } from '../api'
+import type { Client, ProjectRole } from '../api'
 import { binding, type Infra } from '../model'
 import { Badge, Check } from './Shared'
 import { useTask } from './helpers'
 
 export function Infrastructure({
   client,
+  role,
   infra,
   refresh,
 }: {
   client: Client
+  role: ProjectRole
   infra: Infra
   refresh: () => void
 }) {
@@ -32,6 +35,7 @@ export function Infrastructure({
       }}
       onSubmit={(e) => {
         e.preventDefault()
+        if (role !== 'admin') return
         const form = e.currentTarget
         const apply = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'apply'
         const data = new FormData(form)
@@ -76,6 +80,7 @@ export function Infrastructure({
         {infra.last_checked_at ? new Date(infra.last_checked_at).toLocaleString() : 'Not yet checked'} · Topic
         prefix: <code>{infra.topic_prefix || '—'}</code>
       </p>
+      {role !== 'admin' ? <p>Only project admins can test or change storage settings.</p> : (
       <fieldset className="stack" disabled={busy}>
         <div className="grid">
           {(['platform', 'byo'] as const).map((m) => (
@@ -94,23 +99,23 @@ export function Infrastructure({
             <div className="grid">
               <label>
                 Host
-                <input name="pg_host" required placeholder="db.example.com" pattern="\S+" />
+                <TextInput name="pg_host" required placeholder="db.example.com" pattern="\S+" />
               </label>
               <label>
                 Port
-                <input name="pg_port" type="number" required defaultValue="5432" min="1" max="65535" />
+                <TextInput name="pg_port" type="number" required defaultValue="5432" min="1" max="65535" />
               </label>
               <label>
                 Database
-                <input name="pg_database" required />
+                <TextInput name="pg_database" required />
               </label>
               <label>
                 User
-                <input name="pg_user" required />
+                <TextInput name="pg_user" required />
               </label>
               <label>
                 Password
-                <input name="pg_password" type="password" autoComplete="new-password" required />
+                <TextInput name="pg_password" type="password" autoComplete="new-password" required />
               </label>
               <label className="check">
                 <input name="pg_tls" type="checkbox" defaultChecked />
@@ -120,12 +125,12 @@ export function Infrastructure({
             <h3>Kafka</h3>
             <label>
               Bootstrap brokers · comma or newline separated
-              <textarea name="brokers" required placeholder="broker-1:9092, broker-2:9092" />
+              <Textarea name="brokers" required placeholder="broker-1:9092, broker-2:9092" />
             </label>
             <div className="grid">
               <label>
                 Base topic prefix
-                <input
+                <TextInput
                   name="topic_prefix"
                   required
                   pattern="[A-Za-z0-9_\-][A-Za-z0-9._\-]{0,127}"
@@ -142,11 +147,11 @@ export function Infrastructure({
               <div className="grid">
                 <label>
                   SASL user
-                  <input name="sasl_user" required />
+                  <TextInput name="sasl_user" required />
                 </label>
                 <label>
                   SASL password
-                  <input name="sasl_password" type="password" autoComplete="new-password" required />
+                  <TextInput name="sasl_password" type="password" autoComplete="new-password" required />
                 </label>
               </div>
             )}
@@ -156,7 +161,7 @@ export function Infrastructure({
             </p>
             <label>
               CA certificate · optional
-              <textarea name="ca_cert" spellCheck={false} placeholder="PEM certificate" />
+              <Textarea name="ca_cert" spellCheck={false} placeholder="PEM certificate" />
             </label>
           </>
         )}
@@ -187,6 +192,7 @@ export function Infrastructure({
           )}
         </div>
       </fieldset>
+      )}
     </form>
   )
 }

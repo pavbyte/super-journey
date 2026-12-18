@@ -25,7 +25,9 @@ export function JsonTree({ data, path = '$', onSelect }: Props) {
       </ul>
     )
   }
-  return <span className="leaf" onClick={() => onSelect?.(path, data)}>{String(data)}</span>
+  return onSelect
+    ? <button className="link" type="button" onClick={() => onSelect(path, data)}>{String(data)}</button>
+    : <span>{String(data)}</span>
 }
 
 function TreeNode({ label, value, path, onSelect }: { label: string; value: unknown; path: string; onSelect?: Props['onSelect'] }) {
@@ -36,7 +38,7 @@ function TreeNode({ label, value, path, onSelect }: { label: string; value: unkn
     <li>
       <div className="tree-row">
         {complex ? (
-          <button type="button" className="ghost tiny" onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</button>
+          <button type="button" className="ghost tiny" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</button>
         ) : <span className="spacer" />}
         <button type="button" className="link" onClick={() => onSelect?.(path, value)}>
           <code>{label}</code>

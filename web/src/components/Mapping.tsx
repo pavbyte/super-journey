@@ -1,3 +1,4 @@
+import { TextInput } from '@mantine/core'
 import { useState } from 'react'
 import { JsonTree } from '../JsonTree'
 import type { Client, Match, Preview } from '../api'
@@ -14,7 +15,7 @@ type Props = EditorProps & {
   sourceID?: string
 }
 
-export function MappingEditor({ draft, change, sample, setSample, client, sourceID }: Props) {
+export function MappingEditor({ draft, change, sample, setSample, client, sourceID, readOnly }: Props) {
   const m: Mapping = {
     record_selector: draft.mapping?.record_selector || '$',
     fields: draft.mapping?.fields ?? [],
@@ -47,6 +48,7 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
   }
   return (
     <>
+      {readOnly ? <p>{m.fields.length} mapped fields</p> : <>
       <p>
         Skip this step to receive events without running actions. To use triggers, choose the fields to
         keep and mark an identifier, such as an order ID, as the entity key. This tells Ingestra which records belong together.
@@ -115,6 +117,7 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
           {error && <p role="alert">{error}</p>}
         </div>
       )}
+      </>}
       {draft.mapping && (
         <>
           <p>
@@ -124,7 +127,7 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
           <div className="line">
             <label>
               Path to records in the JSON
-              <input
+              <TextInput
                 value={m.record_selector}
                 onChange={(e) => update({ ...m, record_selector: e.target.value })}
                 placeholder="$.data.alerts[*]"
@@ -147,7 +150,7 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
                 <div className="line">
                   <label>
                     JSON field path
-                    <input
+                    <TextInput
                       required
                       value={f.path}
                       placeholder="$.id"
@@ -156,7 +159,7 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
                   </label>
                   <label>
                     Field name for rules and actions
-                    <input
+                    <TextInput
                       required
                       value={f.name}
                       pattern="[A-Za-z0-9_]+"
@@ -194,7 +197,7 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
           })}
         </>
       )}
-      <div>
+      {!readOnly && <div>
         <Add
           label="Mapped field"
           onClick={() =>
@@ -204,9 +207,9 @@ export function MappingEditor({ draft, change, sample, setSample, client, source
             })
           }
         />
-      </div>
-      {feedback}
-      {sample && m.fields.length > 0 && (
+      </div>}
+      {!readOnly && feedback}
+      {!readOnly && sample && m.fields.length > 0 && (
         <>
           {!!draft.triggers?.length && (
             <>

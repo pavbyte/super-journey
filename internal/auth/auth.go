@@ -85,59 +85,85 @@ var (
 	ErrWeakPassword = errors.New("password must be at least 8 characters")
 )
 
-// Signup creates a self-serve account. The user is a non-global "operator" and
-// becomes admin of a new workspace (project) of their own, so they can never
-// see other tenants' projects.
-func (s *Service) Signup(ctx context.Context, email, password, workspace string) (*Session, *User, error) {
+func NormalizeEmail(email string) (string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if addr, err := mail.ParseAddress(email); err != nil || addr.Address != email {
-		return nil, nil, ErrInvalidEmail
+		return "", ErrInvalidEmail
+	}
+	return email, nil
+}
+
+// PrepareSignup does the expensive password hashing before taking project locks.
+func (s *Service) PrepareSignup(email, password string) (*User, error) {
+	email, err := NormalizeEmail(email)
+	if err != nil {
+		return nil, err
 	}
 	if len(password) < 8 || len(password) > 72 {
-		return nil, nil, ErrWeakPassword
+		return nil, ErrWeakPassword
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), s.bcryptCost)
+	if err != nil {
+		return nil, err
+	}
+	return &User{ID: ids.New("usr"), Email: email, PasswordHash: string(hash), Role: "operator"}, nil
+}
+
+// RegisterAccount creates only the account and session. The caller supplies
+// either a new workspace or the invited membership in the same transaction.
+func (s *Service) RegisterAccount(ctx context.Context, tx pgx.Tx, u *User) (*Session, error) {
+	tag, err := tx.Exec(ctx, `INSERT INTO users (id, email, password_hash, role)
+		SELECT $1,$2,$3,'operator' WHERE NOT EXISTS (SELECT FROM users WHERE lower(email)=$2)
+		ON CONFLICT (email) DO NOTHING`, u.ID, u.Email, u.PasswordHash)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, ErrEmailTaken
+	}
+	return s.newSession(ctx, tx, u.ID)
+}
+
+// Signup creates a self-serve account and workspace.
+func (s *Service) Signup(ctx context.Context, email, password, workspace string) (*Session, *User, error) {
+	u, err := s.PrepareSignup(email, password)
+	if err != nil {
+		return nil, nil, err
 	}
 	workspace = strings.TrimSpace(workspace)
 	if workspace == "" {
 		workspace = "My workspace"
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), s.bcryptCost)
-	if err != nil {
-		return nil, nil, err
-	}
-	u := User{ID: ids.New("usr"), Email: email, PasswordHash: string(hash), Role: "operator"}
+	var sess *Session
 	pid := ids.New("prj")
 	err = s.db.WithTx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, password_hash, role) VALUES ($1,$2,$3,'operator')`,
-			u.ID, u.Email, u.PasswordHash); err != nil {
+		sess, err = s.RegisterAccount(ctx, tx, u)
+		if err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO projects (id, name) VALUES ($1,$2)`, pid, workspace); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO project_members (project_id, user_id, role) VALUES ($1,$2,'admin')`, pid, u.ID)
+		_, err = tx.Exec(ctx, `INSERT INTO project_members (project_id, user_id, role) VALUES ($1,$2,'admin')`, pid, u.ID)
 		return err
 	})
 	if err != nil {
-		var pg *pgconn.PgError
-		if errors.As(err, &pg) && pg.Code == "23505" {
-			return nil, nil, ErrEmailTaken
-		}
 		return nil, nil, err
 	}
-	sess, err := s.newSession(ctx, u.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	return sess, &u, nil
+	return sess, u, nil
 }
 
-func (s *Service) newSession(ctx context.Context, userID string) (*Session, error) {
+type sessionWriter interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func (s *Service) newSession(ctx context.Context, db sessionWriter, userID string) (*Session, error) {
 	sid, err := randomID()
 	if err != nil {
 		return nil, err
 	}
 	exp := time.Now().UTC().Add(s.sessionTTL)
-	if _, err = s.db.Pool.Exec(ctx, `INSERT INTO sessions (id, user_id, expires_at) VALUES ($1,$2,$3)`, sid, userID, exp); err != nil {
+	if _, err = db.Exec(ctx, `INSERT INTO sessions (id, user_id, expires_at) VALUES ($1,$2,$3)`, sid, userID, exp); err != nil {
 		return nil, err
 	}
 	return &Session{ID: sid, UserID: userID, ExpiresAt: exp}, nil
@@ -155,18 +181,11 @@ func (s *Service) Login(ctx context.Context, email, password string) (*Session, 
 	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
 		return nil, nil, errors.New("invalid credentials")
 	}
-	sid, err := randomID()
+	sess, err := s.newSession(ctx, s.db.Pool, u.ID)
 	if err != nil {
 		return nil, nil, err
 	}
-	exp := time.Now().UTC().Add(s.sessionTTL)
-	_, err = s.db.Pool.Exec(ctx, `
-		INSERT INTO sessions (id, user_id, expires_at) VALUES ($1,$2,$3)`,
-		sid, u.ID, exp)
-	if err != nil {
-		return nil, nil, err
-	}
-	return &Session{ID: sid, UserID: u.ID, ExpiresAt: exp}, &u, nil
+	return sess, &u, nil
 }
 
 func (s *Service) Logout(ctx context.Context, sessionID string) error {
@@ -218,19 +237,12 @@ func (s *Service) ClearSessionCookie(w http.ResponseWriter) {
 func (s *Service) HasProjectAccess(ctx context.Context, userID, projectID string) (string, bool) {
 	var role string
 	err := s.db.Pool.QueryRow(ctx, `
-		SELECT role FROM project_members WHERE user_id=$1 AND project_id=$2`,
+		SELECT COALESCE(m.role,'admin') FROM projects p
+		JOIN users u ON u.id=$1
+		LEFT JOIN project_members m ON m.user_id=u.id AND m.project_id=p.id
+		WHERE p.id=$2 AND (m.user_id IS NOT NULL OR u.role='admin')`,
 		userID, projectID).Scan(&role)
-	if err != nil {
-		// admins have global access
-		var userRole string
-		_ = s.db.Pool.QueryRow(ctx, `SELECT role FROM users WHERE id=$1
-			AND EXISTS (SELECT 1 FROM projects WHERE id=$2)`, userID, projectID).Scan(&userRole)
-		if userRole == "admin" {
-			return "admin", true
-		}
-		return "", false
-	}
-	return role, true
+	return role, err == nil
 }
 
 type ctxKey int

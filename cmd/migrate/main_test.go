@@ -24,6 +24,9 @@ func TestV5CopyCoversBothBaselines(t *testing.T) {
 			}
 			up, _, _ := strings.Cut(string(data), "-- +goose Down")
 			for _, match := range create.FindAllStringSubmatch(up, -1) {
+				if role == "control" && match[1] == "project_invites" {
+					continue // Introduced after v5; starts empty.
+				}
 				schema = append(schema, match[1])
 			}
 			if role == "pipeline" && strings.Contains(up, "REFERENCES projects(") ||

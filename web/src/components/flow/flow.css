@@ -1,10 +1,10 @@
 .flow-workspace {
   display: grid;
   grid-template-columns: 176px minmax(0, 1fr);
-  height: clamp(520px, 72dvh, 960px);
+  height: clamp(460px, calc(100dvh - 288px), 960px);
   background: var(--wash);
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: 8px;
   overflow: hidden;
   isolation: isolate;
 }
@@ -32,21 +32,24 @@
   cursor: grab;
 }
 .flow-stage { min-height: 0; min-width: 0 }
-.flow-stage .react-flow { background: var(--wash); color-scheme: dark; --xy-edge-stroke-width: 2 }
+.flow-stage:only-child { grid-area: 1 / 1 / -1 / -1 }
+.flow-stage:only-child .component-grip { cursor: default }
+.flow-stage .react-flow { background: var(--wash); color-scheme: inherit; --xy-background-color: var(--inset); --xy-edge-stroke-width: 2 }
 .flow-stage .react-flow__controls button { padding: 5px; color: var(--ink); background: var(--panel) }
-.flow-stage .delivery-edge { --xy-edge-stroke: #63d8ac }
-.flow-stage .pipeline-edge { --xy-edge-stroke: #68798e }
+.flow-stage .react-flow__controls button:hover { background: var(--hover) }
+.flow-stage .delivery-edge { --xy-edge-stroke: var(--green) }
+.flow-stage .pipeline-edge { --xy-edge-stroke: var(--muted) }
 .flow-stage .delivery-edge.selected path { stroke: var(--link); stroke-width: 3 }
-[data-component] { --port: #80c8ff }
-[data-component=mapping] { --port: #64ddc4 }
-[data-component=trigger] { --port: #c3a1ff }
-[data-component=action] { --port: #ffb58a }
+[data-component] { --port: var(--link) }
+[data-component=mapping] { --port: var(--green) }
+[data-component=trigger] { --port: var(--purple) }
+[data-component=action] { --port: var(--amber) }
 .flow-card {
   width: 360px;
   background: var(--surface);
   border: 1px solid var(--edge);
-  border-radius: 12px;
-  box-shadow: 0 6px 22px #0004;
+  border-radius: 8px;
+  box-shadow: var(--floating-shadow);
 }
 .selected .flow-card, .flow-card:focus-within { outline: 2px solid var(--port) }
 .flow-card .react-flow__handle {
@@ -91,6 +94,8 @@
   border: none;
 }
 .shell .component-actions button:hover { background: var(--hover); color: var(--ink) }
+.shell .component-actions button.danger { color: var(--danger) }
+.shell .component-actions button.danger:hover { background: var(--danger-soft) }
 .flow-fields {
   max-height: 430px;
   overflow: auto;
@@ -108,7 +113,23 @@
 .flow-fields .grid { grid-template-columns: minmax(0,1fr) }
 @media (max-width: 760px) {
   .flow-workspace { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) }
-  .flow-palette { display: flex; gap: 6px; padding: 6px }
-  .flow-palette > div { flex: none }
+  .flow-palette {
+    display: grid;
+    grid-template-columns: repeat(5,minmax(0,1fr));
+    gap: 4px;
+    padding: 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .shell .flow-palette button {
+    height: 100%;
+    flex-direction: column;
+    gap: 4px;
+    padding: 5px 2px;
+    font-size: 11px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    margin: 0;
+  }
   .flow-palette :is(h3,p,small) { display: none }
 }

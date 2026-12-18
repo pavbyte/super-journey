@@ -1,16 +1,19 @@
+import { NativeSelect, TextInput } from '@mantine/core'
 import { useState } from 'react'
-import type { Client } from '../api'
+import type { Client, ProjectRole } from '../api'
 import type { Catalog } from '../model'
-import { Badge, Choice, Options, Table } from './Shared'
+import { Badge, Choice, DangerAction, Options, Table } from './Shared'
 import { useTask } from './helpers'
 
 export function Resources({
   client,
+  role,
   catalog,
   proxy,
   refresh,
 }: {
   client: Client
+  role: ProjectRole
   catalog: Catalog
   proxy: boolean
   refresh: () => void
@@ -21,12 +24,29 @@ export function Resources({
   const { busy, feedback, run, clear } = useTask()
   const title = proxy ? 'proxy' : 'credential'
   const { proxies, credentials } = catalog
+  const admin = role === 'admin'
+  const canEdit = admin || role === 'operator'
   const state = (enabled: boolean) => enabled ? 'enabled' : 'disabled'
+  function deleteButton({ id, name }: { id: string; name: string }) {
+    if (!admin) return null
+    return (
+      <DangerAction key="delete" action="Delete" subject={name} disabled={busy}
+        message={`This permanently deletes the ${title}. This cannot be undone.`}
+        onConfirm={() => run(async () => {
+          if (proxy) await client.deleteProxy(id)
+          else await client.deleteCredential(id)
+          if (testID === id) setTestID('')
+          refresh()
+          return `Deleted ${title} “${name}”.`
+        })} />
+    )
+  }
   return (
     <section className="panel stack">
       <div className="row">
         <h2>{proxy ? 'Saved proxies' : 'Saved credentials'}</h2>
-        <button
+        {canEdit && <button
+          className={creating ? 'ghost' : undefined}
           disabled={busy}
           onClick={() => {
             setCreating(!creating)
@@ -35,9 +55,9 @@ export function Resources({
           }}
         >
           {creating ? 'Cancel' : `+ Add ${title}`}
-        </button>
+        </button>}
       </div>
-      {creating && (
+      {canEdit && creating && (
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -72,36 +92,36 @@ export function Resources({
             <div className="grid">
               <label>
                 Name
-                <input name="name" required placeholder={proxy ? 'Office proxy' : 'Billing API'} />
+                <TextInput name="name" required placeholder={proxy ? 'Office proxy' : 'Billing API'} />
               </label>
               {proxy ? (
                 <>
                   <label>
                     Protocol
-                    <select name="kind">
+                    <NativeSelect name="kind">
                       <option>http</option>
                       <option>https</option>
                       <option>socks5</option>
-                    </select>
+                    </NativeSelect>
                   </label>
                   <label>
                     Host
-                    <input name="host" required pattern="\S+" placeholder="proxy.example.com" />
+                    <TextInput name="host" required pattern="\S+" placeholder="proxy.example.com" />
                   </label>
                   <label>
                     Port
-                    <input name="port" required type="number" min="1" max="65535" defaultValue="8080" />
+                    <TextInput name="port" required type="number" min="1" max="65535" defaultValue="8080" />
                   </label>
                   <label>
                     Connect timeout (ms)
-                    <input name="timeout" required type="number" min="1" defaultValue="5000" />
+                    <TextInput name="timeout" required type="number" min="1" defaultValue="5000" />
                   </label>
                   <label>
                     Basic authentication
-                    <select name="credential">
+                    <NativeSelect name="credential">
                       <option value="">None</option>
                       <Options items={credentials.filter((c) => c.kind === 'basic')} />
-                    </select>
+                    </NativeSelect>
                   </label>
                 </>
               ) : (
@@ -115,12 +135,12 @@ export function Resources({
                   {kind === 'basic' && (
                     <label>
                       Username
-                      <input name="username" required />
+                      <TextInput name="username" required />
                     </label>
                   )}
                   <label>
                     {kind === 'basic' ? 'Password' : kind === 'bearer' ? 'Bearer token' : kind === 'api_key' ? 'API key or signing secret' : 'Header value'}
-                    <input required name="secret" type="password" autoComplete="new-password" />
+                    <TextInput required name="secret" type="password" autoComplete="new-password" />
                   </label>
                 </>
               )}
@@ -134,7 +154,7 @@ export function Resources({
           </fieldset>
         </form>
       )}
-      {testID && (
+      {canEdit && testID && (
         <form
           className="line"
           onSubmit={(e) => {
@@ -149,7 +169,7 @@ export function Resources({
         >
           <label>
             Approved URL to test through {proxies.find((p) => p.id === testID)?.name}
-            <input name="url" type="url" required />
+            <TextInput name="url" type="url" required />
           </label>
           <button disabled={busy}>Test connection</button>
         </form>
@@ -157,7 +177,7 @@ export function Resources({
       {feedback}
       {proxy ? (
         <Table
-          columns={['Name', 'Protocol', 'Endpoint', 'Status', 'Action']}
+          columns={['Name', 'Protocol', 'Endpoint', 'Status', ...(canEdit ? ['Actions'] : [])]}
           search="Search proxies"
           mono={[2]}
           rows={proxies.map((p) => ({ id: p.id, status: state(p.enabled), cells: [
@@ -165,24 +185,28 @@ export function Resources({
             p.kind,
             `${p.host}:${p.port}`,
             <Badge key="status" status={state(p.enabled)} />,
-            <button
-              key={p.id}
-              className="link"
-              disabled={busy || !p.enabled}
-              onClick={() => {
-                setCreating(false)
-                clear()
-                setTestID(p.id)
-              }}
-            >
-              Test proxy
-            </button>,
+            ...(canEdit ? [
+              <div key="actions" className="line">
+                <button
+                  className="link"
+                  disabled={busy || !p.enabled}
+                  onClick={() => {
+                    setCreating(false)
+                    clear()
+                    setTestID(p.id)
+                  }}
+                >
+                  Test proxy
+                </button>
+                {deleteButton(p)}
+              </div>,
+            ] : []),
           ] }))}
-          empty="No proxies saved. Select “Add proxy” to set up a route you can choose for API polls and actions."
+          empty={canEdit ? 'No proxies saved. Select “Add proxy” to set up a route you can choose for API polls and actions.' : 'No proxies saved.'}
         />
       ) : (
         <Table
-          columns={['Name', 'Type', 'Status']}
+          columns={['Name', 'Type', 'Status', ...(admin ? ['Actions'] : [])]}
           search="Search credentials"
           rows={credentials.map(c => ({
             id: c.id,
@@ -198,9 +222,10 @@ export function Resources({
               </span>,
               <code key="kind">{c.kind === 'api_key' ? 'API key' : c.kind.replaceAll('_', ' ')}</code>,
               <Badge key="status" status={state(c.enabled)} />,
+              ...(admin ? [deleteButton(c)] : []),
             ],
           }))}
-          empty="No credentials saved. Select “Add credential” to save an API key, token, password or header value."
+          empty={canEdit ? 'No credentials saved. Select “Add credential” to save an API key, token, password or header value.' : 'No credentials saved.'}
         />
       )}
     </section>

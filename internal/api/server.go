@@ -69,6 +69,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/auth/login", s.handleLogin)
 		r.Post("/auth/signup", s.handleSignup)
 		r.Post("/auth/logout", s.handleLogout)
+		r.Post("/invitations/accept", s.handleAcceptInvite)
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
@@ -78,9 +79,21 @@ func (s *Server) Router() http.Handler {
 
 			r.Route("/projects/{projectID}", func(r chi.Router) {
 				r.Use(s.requireProjectAccess)
+				r.Group(func(r chi.Router) {
+					r.Use(requireProjectAdmin)
+					r.Get("/members", s.handleListMembers)
+					r.Post("/members", s.handleAddMember)
+					r.Patch("/members/{userID}", s.handleChangeMember)
+					r.Delete("/members/{userID}", s.handleRemoveMember)
+					r.Post("/invitations", s.handleInvite)
+					r.Delete("/invitations/{inviteID}", s.handleRevokeInvite)
+					r.Delete("/sources/{sourceID}", s.pipeline((*Server).handleArchiveSource))
+					r.Delete("/credentials/{credentialID}", s.pipeline((*Server).handleDeleteCredential))
+					r.Delete("/proxies/{proxyID}", s.pipeline((*Server).handleDeleteProxy))
+					r.Post("/infra/test", s.infraChange(false))
+					r.Post("/infra/apply", s.infraChange(true))
+				})
 				r.Get("/infra", s.infraStatus)
-				r.Post("/infra/test", s.infraChange(false))
-				r.Post("/infra/apply", s.infraChange(true))
 				r.Get("/overview", s.pipeline((*Server).handleOverview))
 
 				r.Get("/credentials", s.pipeline((*Server).handleListCredentials))
@@ -197,12 +210,35 @@ func (s *Server) requireProjectAccess(next http.Handler) http.Handler {
 		u, _ := auth.UserFromContext(r.Context())
 		pid := chi.URLParam(r, "projectID")
 		role, ok := s.auth.HasProjectAccess(r.Context(), u.ID, pid)
-		if !ok {
+		if !ok || !allowsProjectMethod(role, r.Method) {
 			writeError(w, http.StatusForbidden, "forbidden", "no project access", nil)
 			return
 		}
 		ctx := context.WithValue(r.Context(), projectRoleKey, role)
 		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func allowsProjectMethod(role, method string) bool {
+	switch role {
+	case "admin":
+		return true
+	case "operator":
+		return method == http.MethodGet || method == http.MethodPost || method == http.MethodPatch
+	case "viewer":
+		return method == http.MethodGet
+	default:
+		return false
+	}
+}
+
+func requireProjectAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Context().Value(projectRoleKey) != "admin" {
+			writeError(w, http.StatusForbidden, "forbidden", "Project administrator required", nil)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

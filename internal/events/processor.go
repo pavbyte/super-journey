@@ -42,12 +42,18 @@ func (p *Processor) handleRaw(ctx context.Context, consumer *kafkaclient.Client,
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p.toDLQ(ctx, rec, "missing_config", err.Error())
 	}
-	if err != nil || draft.Mapping == nil {
+	if err != nil {
+		return err
+	}
+	if draft.Mapping == nil {
+		_, err = p.DB.Pool.Exec(ctx, `UPDATE event_index SET status='mapped' WHERE event_id=$1 AND project_id=$2`, env.EventID, env.ProjectID)
 		return err
 	}
 	result, err := mapping.Apply(env.Payload, draft.Mapping)
 	if err != nil {
-		_, _ = p.DB.Pool.Exec(ctx, `UPDATE event_index SET status='mapping_failed' WHERE event_id=$1 AND project_id=$2`, env.EventID, env.ProjectID)
+		if _, updateErr := p.DB.Pool.Exec(ctx, `UPDATE event_index SET status='mapping_failed' WHERE event_id=$1 AND project_id=$2`, env.EventID, env.ProjectID); updateErr != nil {
+			return updateErr
+		}
 		return p.toDLQ(ctx, rec, "mapping_error", err.Error())
 	}
 	for i, mapped := range result.Records {
@@ -62,24 +68,28 @@ func (p *Processor) handleRaw(ctx context.Context, consumer *kafkaclient.Client,
 			ProjectID: env.ProjectID, SourceID: env.SourceID, ConfigVersion: env.ConfigVersion,
 			CorrelationID: env.CorrelationID, EntityKey: entityKey, Mapped: mapped, ReceivedAt: env.ReceivedAt,
 		}
+		// The evaluator may finish before Produce returns. Record pending
+		// work first so it cannot overwrite an already evaluated child.
+		ek := entityKey
+		mappedJSON, _ := json.Marshal(mapped)
+		if err := p.DB.InsertChild(ctx, nil, &storage.ChildRow{
+			ChildID: childID, ParentEventID: env.EventID, ProjectID: env.ProjectID, SourceID: env.SourceID,
+			EntityKey: &ek, Mapped: mappedJSON, Status: "mapped",
+		}); err != nil {
+			return err
+		}
 		val, _ := json.Marshal(child)
 		if _, _, err := p.Kafka.Produce(ctx, TopicNormalized, []byte(env.ProjectID+"/"+env.SourceID+"/"+entityKey), val, map[string]string{
 			"child_id": childID, "correlation_id": env.CorrelationID,
 		}); err != nil {
 			return err
 		}
-		ek := entityKey
-		mappedJSON, _ := json.Marshal(mapped)
-		_ = p.DB.InsertChild(ctx, nil, &storage.ChildRow{
-			ChildID: childID, ParentEventID: env.EventID, ProjectID: env.ProjectID, SourceID: env.SourceID,
-			EntityKey: &ek, Mapped: mappedJSON, Status: "mapped",
-		})
 	}
 	for _, e := range result.Errors {
 		p.Log.Warn("mapping record error", "event", env.EventID, "index", e.Index, "field", e.Field, "msg", e.Message)
 	}
-	_, _ = p.DB.Pool.Exec(ctx, `UPDATE event_index SET status='mapped' WHERE event_id=$1 AND project_id=$2`, env.EventID, env.ProjectID)
-	return nil
+	_, err = p.DB.Pool.Exec(ctx, `UPDATE event_index SET status='mapped' WHERE event_id=$1 AND project_id=$2`, env.EventID, env.ProjectID)
+	return err
 }
 
 func (p *Processor) toDLQ(ctx context.Context, rec *kgo.Record, category, msg string) error {
@@ -229,9 +239,13 @@ func (e *Evaluator) handleNormalized(ctx context.Context, consumer *kafkaclient.
 	})
 	// A stale platform record must not stall unrelated projects on the
 	// shared consumer. Transient database failures still retry in order.
-	if errors.Is(err, storage.ErrInactivePlatform) {
+	if errors.Is(err, storage.ErrInactivePlatform) || errors.Is(err, storage.ErrMissingReference) {
+		category := "inactive_platform"
+		if errors.Is(err, storage.ErrMissingReference) {
+			category = "missing_reference"
+		}
 		payload, _ := json.Marshal(map[string]any{
-			"category": "inactive_platform", "project_id": child.ProjectID, "child_id": child.ChildID,
+			"category": category, "project_id": child.ProjectID, "child_id": child.ChildID,
 			"topic": rec.Topic, "partition": rec.Partition, "offset": rec.Offset,
 		})
 		_, _, err = e.Kafka.Produce(ctx, TopicDLQ, rec.Key, payload, nil)

@@ -60,6 +60,11 @@ func (d *DB) EnqueueJob(ctx context.Context, tx pgx.Tx, job *DeliveryJob) error 
 			return ErrInactivePlatform
 		}
 	}
+	if job.Kind == "http_action" {
+		if err := lockJobReferences(ctx, tx, job); err != nil {
+			return err
+		}
+	}
 	_, err := tx.Exec(ctx, `
 			INSERT INTO delivery_jobs (
 				id, project_id, source_id, processing_id, binding_or_action_id, kind, status,

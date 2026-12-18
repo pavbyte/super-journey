@@ -1,3 +1,4 @@
+import { NativeSelect, TextInput } from '@mantine/core'
 import { useState } from 'react'
 import type { Client } from '../api'
 import { CurlImport } from './CurlImport'
@@ -7,6 +8,7 @@ import { Pairs, Statuses, Value } from './Values'
 
 import { methods } from './helpers'
 export type EditorProps = {
+  readOnly: boolean
   draft: Draft
   catalog: Catalog
   change: (patch: Partial<Draft>) => void
@@ -27,10 +29,10 @@ export function Route({
   return (
     <label>
       Proxy
-      <select value={value || 'direct'} onChange={(e) => onChange(e.target.value)}>
+      <NativeSelect value={value || 'direct'} onChange={(e) => onChange(e.target.value)}>
         <option value="direct">Direct connection</option>
         <Options items={proxies} value={value} />
-      </select>
+      </NativeSelect>
     </label>
   )
 }
@@ -48,12 +50,12 @@ export function Credential({
   return (
     <label>
       Credential
-      <select required={!optional} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+      <NativeSelect required={!optional} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
         <option value="">
           {optional ? 'None' : items.length ? 'Choose a credential' : 'Add a credential in Credentials first'}
         </option>
         <Options items={items} value={value} />
-      </select>
+      </NativeSelect>
     </label>
   )
 }
@@ -82,7 +84,7 @@ function Endpoint({
         />
         <label>
           Webhook path
-          <input
+          <TextInput
             required
             pattern="[A-Za-z0-9_~.\-]+(?:/[A-Za-z0-9_~.\-]+)*"
             placeholder="alerts/production"
@@ -94,7 +96,7 @@ function Endpoint({
       <div className="line">
         <label>
           Webhook URL (available after publishing)
-          <input readOnly value={url} placeholder="Enter a webhook path to generate the URL" onFocus={(e) => e.target.select()} />
+          <TextInput readOnly value={url} placeholder="Enter a webhook path to generate the URL" onFocus={(e) => e.target.select()} />
         </label>
         <button
           className="ghost"
@@ -152,6 +154,7 @@ function Endpoint({
 }
 export function Request({
   draft: d,
+  readOnly,
   catalog,
   client,
   onCredential,
@@ -163,7 +166,7 @@ export function Request({
   const { credentials, proxies } = catalog
   return (
     <>
-      {d.source_type === 'api_poll' && (
+      {!readOnly && d.source_type === 'api_poll' && (
         <CurlImport target="poll" apply={change} {...{ client, catalog, onCredential, setImporting }} />
       )}
       <Choice
@@ -192,7 +195,7 @@ export function Request({
             />
             <label className="wide">
               Request URL (http or https)
-              <input
+              <TextInput
                 required
                 type="url"
                 pattern="https?://.+"
@@ -231,7 +234,7 @@ export function Request({
             {kind === 'api_key' && (
               <label>
                 API key header
-                <input
+                <TextInput
                   value={d.auth?.header_name ?? ''}
                   placeholder="X-API-Key"
                   onChange={(e) => change({ auth: { ...d.auth, kind, header_name: e.target.value } })}

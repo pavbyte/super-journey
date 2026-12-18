@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { NativeSelect, TextInput } from '@mantine/core'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import type { Resource } from '../model'
 
 export function Badge({ status }: { status: string }) {
@@ -8,6 +9,36 @@ export function Badge({ status }: { status: string }) {
       ? 'red'
       : /pending|retry|processing|provisioning/.test(status) ? 'amber' : ''
   return <span className={'badge ' + tone}>{status.replaceAll('_', ' ')}</span>
+}
+
+export function DangerAction({ action, subject, message, disabled, onConfirm }: {
+  action: string
+  subject: string
+  message: string
+  disabled: boolean
+  onConfirm: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  return (
+    <>
+      <button type="button" className="danger" aria-label={`${action} ${subject}`} disabled={disabled}
+        aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+        {action}
+      </button>
+      <dialog ref={dialog} className="confirmation" aria-labelledby={id} aria-describedby={id + '-message'}>
+        <h2 id={id}>{action} “{subject}”?</h2>
+        <p id={id + '-message'}>{message}</p>
+        <div className="line">
+          <button type="button" className="ghost" onClick={() => dialog.current?.close()}>Cancel</button>
+          <button type="button" className="danger" disabled={disabled} onClick={() => {
+            dialog.current?.close()
+            onConfirm()
+          }}>{action}</button>
+        </div>
+      </dialog>
+    </>
+  )
 }
 
 export function Table({
@@ -41,12 +72,12 @@ export function Table({
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
           </svg>
-          <input type="search" aria-label={search} placeholder={search} value={query} onChange={e => setQuery(e.target.value)} />
+          <TextInput type="search" aria-label={search} placeholder={search} value={query} onChange={e => setQuery(e.target.value)} />
         </label>
-        <select aria-label="Filter by status" value={filter} onChange={e => setFilter(e.target.value)}>
+        <NativeSelect aria-label="Filter by status" value={filter} onChange={e => setFilter(e.target.value)}>
           <option value="">All statuses</option>
           {[...statuses].sort().map(s => <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}
-        </select>
+        </NativeSelect>
         <span role="status">{visible.length} of {rows.length}</span>
       </div>
     )}
@@ -133,13 +164,13 @@ export function Choice({
   return (
     <label>
       {label}
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <NativeSelect value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map((v) => (
           <option key={v} value={v}>
             {optionLabels[v] ?? v.replaceAll('_', ' ')}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   )
 }
@@ -160,7 +191,7 @@ export function Num({
   return (
     <label>
       {label}
-      <input
+      <TextInput
         required
         type="number"
         min={min}

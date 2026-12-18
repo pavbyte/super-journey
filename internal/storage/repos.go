@@ -14,19 +14,14 @@ import (
 type Project struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	Role string `json:"role"`
 }
 
 func (d *DB) ListProjects(ctx context.Context, userID string, isAdmin bool) ([]Project, error) {
-	var rows pgx.Rows
-	var err error
-	if isAdmin {
-		rows, err = d.Pool.Query(ctx, `SELECT id, name FROM projects ORDER BY name`)
-	} else {
-		rows, err = d.Pool.Query(ctx, `
-			SELECT p.id, p.name FROM projects p
-			JOIN project_members m ON m.project_id = p.id
-			WHERE m.user_id=$1 ORDER BY p.name`, userID)
-	}
+	rows, err := d.Pool.Query(ctx, `
+		SELECT p.id, p.name, COALESCE(m.role,'admin') FROM projects p
+		LEFT JOIN project_members m ON m.project_id=p.id AND m.user_id=$1
+		WHERE m.user_id IS NOT NULL OR $2 ORDER BY p.name, p.id`, userID, isAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +29,7 @@ func (d *DB) ListProjects(ctx context.Context, userID string, isAdmin bool) ([]P
 	out := make([]Project, 0)
 	for rows.Next() {
 		var p Project
-		if err := rows.Scan(&p.ID, &p.Name); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Role); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -43,7 +38,7 @@ func (d *DB) ListProjects(ctx context.Context, userID string, isAdmin bool) ([]P
 }
 
 func (d *DB) CreateProject(ctx context.Context, name, userID string) (*Project, error) {
-	p := &Project{ID: ids.New("prj"), Name: name}
+	p := &Project{ID: ids.New("prj"), Name: name, Role: "admin"}
 	err := d.WithTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO projects (id, name) VALUES ($1,$2)`, p.ID, p.Name); err != nil {
 			return err
@@ -123,11 +118,18 @@ type Proxy struct {
 func (d *DB) CreateProxy(ctx context.Context, p *Proxy) error {
 	p.ID = ids.New("proxy")
 	p.Version = 1
-	_, err := d.Pool.Exec(ctx, `
+	return d.WithProjectTx(ctx, p.ProjectID, func(tx pgx.Tx) error {
+		if p.CredentialID != nil {
+			if err := (references{credentials: []string{*p.CredentialID}}).lock(ctx, tx, p.ProjectID); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `
 		INSERT INTO proxies (id, project_id, name, kind, host, port, credential_id, enabled, connect_timeout_ms, version)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		p.ID, p.ProjectID, p.Name, p.Kind, p.Host, p.Port, p.CredentialID, p.Enabled, p.ConnectTimeoutMS, p.Version)
-	return err
+			p.ID, p.ProjectID, p.Name, p.Kind, p.Host, p.Port, p.CredentialID, p.Enabled, p.ConnectTimeoutMS, p.Version)
+		return err
+	})
 }
 
 func (d *DB) ListProxies(ctx context.Context, projectID string) ([]Proxy, error) {
@@ -164,9 +166,15 @@ func (d *DB) GetProxy(ctx context.Context, projectID, proxyID string) (*Proxy, e
 func (d *DB) CreateSource(ctx context.Context, projectID, name, sourceType string, draft sources.Draft) (*sources.Source, error) {
 	id := ids.New("src")
 	raw, _ := json.Marshal(draft)
-	_, err := d.Pool.Exec(ctx, `
+	err := d.WithProjectTx(ctx, projectID, func(tx pgx.Tx) error {
+		if err := draftReferences(draft).lock(ctx, tx, projectID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
 		INSERT INTO sources (id, project_id, name, source_type, status, draft)
 		VALUES ($1,$2,$3,$4,'draft',$5)`, id, projectID, name, sourceType, raw)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -201,14 +209,18 @@ func getSource(ctx context.Context, q interface {
 }
 
 func (d *DB) ListSources(ctx context.Context, projectID string) ([]sources.Source, error) {
+	return d.ListSourcesByArchive(ctx, projectID, false)
+}
+
+func (d *DB) ListSourcesByArchive(ctx context.Context, projectID string, archived bool) ([]sources.Source, error) {
 	rows, err := d.Pool.Query(ctx, `
 		SELECT id, project_id, name, source_type, status, draft, active_version, created_at, updated_at
-		FROM sources WHERE project_id=$1 ORDER BY name`, projectID)
+		FROM sources WHERE project_id=$1 AND (status='archived')=$2 ORDER BY name`, projectID, archived)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []sources.Source
+	out := []sources.Source{}
 	for rows.Next() {
 		var s sources.Source
 		var draft []byte
@@ -228,23 +240,38 @@ func (d *DB) ListSources(ctx context.Context, projectID string) ([]sources.Sourc
 
 func (d *DB) UpdateSourceDraft(ctx context.Context, projectID, sourceID string, draft sources.Draft) error {
 	raw, _ := json.Marshal(draft)
-	ct, err := d.Pool.Exec(ctx, `
+	return d.WithProjectTx(ctx, projectID, func(tx pgx.Tx) error {
+		if err := draftReferences(draft).lock(ctx, tx, projectID); err != nil {
+			return err
+		}
+		ct, err := tx.Exec(ctx, `
 		UPDATE sources SET draft=$1, updated_at=now() WHERE id=$2 AND project_id=$3 AND status != 'archived'`,
-		raw, sourceID, projectID)
-	if err != nil {
-		return err
-	}
-	if ct.RowsAffected() == 0 {
-		return fmt.Errorf("source not found")
-	}
-	return nil
+			raw, sourceID, projectID)
+		if err != nil {
+			return err
+		}
+		if ct.RowsAffected() == 0 {
+			return pgx.ErrNoRows
+		}
+		return nil
+	})
 }
 
 func (d *DB) PublishSource(ctx context.Context, projectID, sourceID, userID string) (int, error) {
 	var version int
 	err := d.WithProjectTx(ctx, projectID, func(tx pgx.Tx) error {
+		var status string
+		if err := tx.QueryRow(ctx, `SELECT status FROM sources WHERE project_id=$1 AND id=$2 FOR UPDATE`, projectID, sourceID).Scan(&status); err != nil {
+			return err
+		}
+		if status == "archived" {
+			return ErrArchived
+		}
 		src, err := getSource(ctx, tx, projectID, sourceID)
 		if err != nil {
+			return err
+		}
+		if err := draftReferences(src.Draft).lock(ctx, tx, projectID); err != nil {
 			return err
 		}
 		next := 1
@@ -303,23 +330,29 @@ func (d *DB) PublishSource(ctx context.Context, projectID, sourceID, userID stri
 }
 
 func (d *DB) SetSourceStatus(ctx context.Context, projectID, sourceID, status string) error {
+	if status != "active" && status != "paused" {
+		return fmt.Errorf("invalid source status")
+	}
 	return d.WithProjectTx(ctx, projectID, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE sources SET status=$1, updated_at=now()
-			WHERE id=$2 AND project_id=$3 AND active_version IS NOT NULL`, status, sourceID, projectID)
+			WHERE id=$2 AND project_id=$3 AND active_version IS NOT NULL AND status<>'archived'`, status, sourceID, projectID)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() != 1 {
 			return pgx.ErrNoRows
 		}
-		enabled := status == "active"
-		if _, err := tx.Exec(ctx, `UPDATE poll_schedules SET enabled=$1, updated_at=now()
-			WHERE source_id=$2 AND project_id=$3`, enabled, sourceID, projectID); err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `UPDATE webhook_routes SET enabled=$1 WHERE source_id=$2 AND project_id=$3`, enabled, sourceID, projectID)
-		return err
+		return setIntake(ctx, tx, projectID, sourceID, status == "active")
 	})
+}
+
+func setIntake(ctx context.Context, tx pgx.Tx, projectID, sourceID string, enabled bool) error {
+	if _, err := tx.Exec(ctx, `UPDATE poll_schedules SET enabled=$1, updated_at=now()
+			WHERE source_id=$2 AND project_id=$3`, enabled, sourceID, projectID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE webhook_routes SET enabled=$1 WHERE source_id=$2 AND project_id=$3`, enabled, sourceID, projectID)
+	return err
 }
 
 func (d *DB) GetSourceVersion(ctx context.Context, sourceID string, version int) (*sources.Draft, error) {

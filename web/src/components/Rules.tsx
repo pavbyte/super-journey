@@ -1,3 +1,4 @@
+import { NativeSelect, TextInput } from '@mantine/core'
 import type { Action, Condition, Trigger } from '../model'
 import { CurlImport } from './CurlImport'
 import { Credential, Route, type EditorProps } from './Request'
@@ -9,7 +10,7 @@ import { newAction, newTrigger } from '../flow/adapters'
 
 type RuleProps = EditorProps & { only?: string }
 
-export function Actions({ draft, catalog, change, client, onCredential, setImporting, only }: RuleProps) {
+export function Actions({ draft, catalog, change, client, onCredential, setImporting, only, readOnly }: RuleProps) {
   const actions = draft.actions ?? []
   const fields = draft.mapping?.fields?.map((f) => f.name).filter(Boolean) ?? []
   return (
@@ -37,11 +38,11 @@ export function Actions({ draft, catalog, change, client, onCredential, setImpor
                 }
               />
             </div>}
-            <CurlImport target="action" apply={patch} {...{ client, catalog, onCredential, setImporting }} />
+            {!readOnly && <CurlImport target="action" apply={patch} {...{ client, catalog, onCredential, setImporting }} />}
             <div className="line">
               {!only && <label>
                 Name
-                <input required value={a.name} onChange={(e) => patch({ name: e.target.value })} />
+                <TextInput required value={a.name} onChange={(e) => patch({ name: e.target.value })} />
               </label>}
               <Choice
                 label="Method"
@@ -51,7 +52,7 @@ export function Actions({ draft, catalog, change, client, onCredential, setImpor
               />
               <label className="wide">
                 Destination URL (http or https)
-                <input
+                <TextInput
                   required
                   type="url"
                   pattern="https?://.+"
@@ -85,7 +86,7 @@ export function Actions({ draft, catalog, change, client, onCredential, setImpor
               />
               <label>
                 Idempotency header
-                <input
+                <TextInput
                   value={a.idempotency_header ?? ''}
                   onChange={(e) => patch({ idempotency_header: e.target.value })}
                 />
@@ -140,7 +141,7 @@ export function Triggers({ draft, change, only }: RuleProps) {
             <div className="grid">
               {!only && <label>
                 Name
-                <input required value={t.name} onChange={(e) => patch({ name: e.target.value })} />
+                <TextInput required value={t.name} onChange={(e) => patch({ name: e.target.value })} />
               </label>}
               <Choice
                 label="When to run actions"
@@ -200,12 +201,12 @@ export function Triggers({ draft, change, only }: RuleProps) {
                   {!['every', 'new_entity'].includes(op) && (
                     <label>
                       Mapped field
-                      <select required value={c.field} onChange={(e) => set({ ...c, field: e.target.value })}>
+                      <NativeSelect required value={c.field} onChange={(e) => set({ ...c, field: e.target.value })}>
                         <option value="">Choose field</option>
                         {fields.map((f) => (
                           <option key={f.name}>{f.name}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                   )}
                   {op === 'transition' ? (

@@ -18,7 +18,7 @@ export function Palette({ add, locked }: { add: (key: ComponentKey) => void; loc
                 event.dataTransfer.setData(componentType, kind)
                 event.dataTransfer.effectAllowed = 'copy'
               }}>
-              <b data-component={kind}>{icon}</b>{label}
+              <b aria-hidden="true" data-component={kind}>{icon}</b>{label}
             </button>
           </div>
         )

@@ -1,7 +1,8 @@
 import type { Binding, Draft, Infra, Mapping, Proxy, Resource, Sample, Source, Trigger } from './model'
 
 export type User = { email: string; role: string }
-export type Project = { id: string; name: string }
+export type ProjectRole = 'admin' | 'operator' | 'viewer'
+export type Project = { id: string; name: string; role: ProjectRole }
 export type EventRow = {
   event_id: string
   source_id: string
@@ -24,7 +25,7 @@ export type Preview = {
 }
 export type Match = { TriggerID: string; Matched: boolean; Reason: string }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   body?: unknown,
   method = body === undefined ? 'GET' : 'POST',
@@ -36,6 +37,9 @@ async function request<T>(
     body: JSON.stringify(body),
   })
   const data = await res.json().catch(() => null)
+  if (res.status === 403 && path.startsWith('projects/') && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('project-access-changed'))
+  }
   if (!res.ok) throw Error(data?.message || res.statusText || `Request failed (${res.status})`)
   if (!data) throw Error('Expected a JSON response from the server.')
   return data
@@ -59,8 +63,11 @@ export function projectApi(id: string) {
     overview: () => request<Overview>(root + 'overview'),
     events: () => request<{ events: EventRow[] }>(root + 'events'),
     jobs: () => request<{ jobs: Job[] }>(root + 'delivery-jobs'),
+    retry: (job: string) => request(root + `delivery-jobs/${job}/retry`, {}),
     proxies: () => request<{ proxies: Proxy[] }>(root + 'proxies'),
     credentials: () => request<{ credentials: Resource[] }>(root + 'credentials'),
+    deleteCredential: (id: string) => request(root + `credentials/${id}`, undefined, 'DELETE'),
+    deleteProxy: (id: string) => request(root + `proxies/${id}`, undefined, 'DELETE'),
     createCredential: (body: { name: string; kind: string; secret: string; username?: string }) =>
       request<Resource>(root + 'credentials', body),
     createProxy: (body: Omit<Proxy, 'id' | 'enabled'>) => request<Proxy>(root + 'proxies', body),
@@ -70,6 +77,8 @@ export function projectApi(id: string) {
         { url },
       ),
     sources: () => request<{ sources: Source[] }>(root + 'sources'),
+    archived: () => request<{ sources: Source[] }>(root + 'sources?archived=true'),
+    archive: (s: string) => request(source(s), undefined, 'DELETE'),
     getSource: (s: string) => request<Source>(source(s)),
     save: (s: string, name: string, draft: Draft) =>
       s

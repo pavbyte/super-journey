@@ -1,22 +1,10 @@
-/* The signed-in workspace has its own palette, independent of the public site. */
+/* Workspace actions use blue. Coral marks the new source entry point. */
 .shell {
-  color-scheme: dark;
-  --ink: #e5eaf0;
-  --sub: #a9b7c6;
-  --muted: #899aab;
-  --border: #2b343e;
-  --edge: #45515e;
-  --wash: #11171d;
-  --panel: #1c242c;
-  --surface: #161d24;
-  --hover: #29333d;
-  --link: #87c7ff;
-  --accent: #8bccff;
-  --accent-deep: #6cb8f5;
-  --navy: var(--ink);
-  --navy-600: var(--sub);
-  --tint: #183650;
-  --shadow: none;
+  --accent: #0b65ac;
+  --accent-deep: #07528d;
+  --wash: #fff;
+  --panel: #f3f5f7;
+  --inset: #f7f9fa;
   --bar: 46px;
   --rail: clamp(182px, 15vw, 232px);
   background: var(--panel);
@@ -25,7 +13,15 @@
   grid-template-columns: var(--rail) minmax(0,1fr);
   grid-template-rows: var(--bar) minmax(0,1fr);
 }
-.workspace-bar, .workspace-tools, .project-id, .finder .row > span {
+[data-mantine-color-scheme="dark"] .shell {
+  --accent: #8bccff;
+  --accent-deep: #acdafe;
+  --on-accent: #071e30;
+  --wash: #11171d;
+  --panel: #1c242c;
+  --inset: #11171d;
+}
+.workspace-bar, .workspace-tools, .project-id {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -41,31 +37,24 @@
 .workspace-bar .brand { font-size: 17px; gap: 6px; flex: none }
 .workspace-bar .brand-mark { width: 22px; height: 22px }
 .bar-spacer { flex: 1 }
-.shell button { padding: 6px 12px; font-size: 13px; color: #071e30 }
-.shell :is(input, textarea, select, .ghost, .radio) { background: var(--wash); color: var(--ink) }
-.shell :is(input, textarea, select):focus { border-color: var(--link); box-shadow: 0 0 0 1px var(--link) }
-.shell :is(.link, .link:hover) { color: var(--link); padding: 2px 0; background: transparent }
-.shell :is(.danger,.danger:hover) { color: #ff9890 }
-.shell :is(.ghost:hover, tbody tr:hover) { background: var(--hover) }
-.shell .radio.selected { color: var(--link); background: var(--tint) }
-.shell :is(.panel,.stat,.tile) { background: var(--surface); border-radius: 8px }
-.shell :is(.nested,pre) { background: var(--wash); color: var(--ink) }
-.shell :is(td,.nav-ico) { color: var(--sub) }
-.shell :is(.green,.success) { background: #14352f; color: #7adcc0 }
-.shell :is(.red,[role=alert]) { background: #40252b; color: #ffaba6 }
-.shell :is(.amber,.warn) { background: #392f20; color: #ffcc80 }
-.shell .toast { background: var(--tint); color: var(--link) }
+.shell :where(button) { padding: 7px 12px; font-size: 13px }
+.shell .link { padding: 2px 0 }
+.shell .ghost:hover { background: var(--hover) }
+.shell :is(.nested,pre,.empty) { background: var(--inset); color: var(--ink) }
+.shell .nav-ico { color: inherit }
+.shell .tree .tiny { padding: 2px; width: 24px }
+.shell .icon-button { width: 32px; flex: none }
 .shell :is(.icon-button,.storage-link,.switcher select) {
   background: transparent;
   color: var(--ink);
   border: 0;
-  min-height: 30px;
+  min-height: 32px;
   padding: 5px;
 }
 .shell .storage-link { font-size: 12px; color: var(--sub) }
 .shell .switcher { margin: 0; order: initial; flex: 0 1 auto; max-width: 20vw }
-.shell .switcher select { font-weight: 500; width: auto; max-width: 100%; font-size: 13px }
-.shell option { background: var(--panel); color: var(--ink) }
+.shell .switcher select { padding-inline-end: 34px; font-weight: 500; width: auto; max-width: 100%; font-size: 13px }
+:where(.shell) option { background: var(--panel); color: var(--ink) }
 .shell .avatar {
   background: #995f13;
   border: 1px solid #ce8726;
@@ -85,15 +74,15 @@
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--ink);
-  background: var(--wash);
-  box-shadow: 0 10px 26px #0007;
+  background: var(--surface);
+  box-shadow: var(--floating-shadow);
   overflow-wrap: anywhere;
 }
 .account-block { padding: 14px 16px; border-bottom: 1px solid var(--border); margin-bottom: 5px }
 .account-block p, .project-id { font-size: 12px; color: var(--sub) }
 .project-id { margin-top: 4px }
 .project-id code { font-size: 11px; user-select: all }
-#account > button, .find-results button {
+#account > button, .shell .find-results button {
   background: transparent;
   border: none;
   justify-content: start;
@@ -116,12 +105,16 @@
 .shell .side nav { margin: 0; gap: 18px }
 .shell .side nav span { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; padding: 0 10px 5px }
 .shell .side nav button { color: var(--ink); font-weight: 400; padding: 7px 10px; text-align: left }
-.shell .side nav button:hover, .shell .side nav button[aria-current] { background: var(--hover) }
-.shell .side nav .new-source { background: #382b31; padding-block: 9px; font-weight: 600 }
-.new-source .nav-ico { color: #ff6d5a }
+.shell .side nav button:hover { background: var(--hover) }
+.shell .side nav button[aria-current] { color: var(--link); font-weight: 600; background: var(--tint); box-shadow: none }
+.shell .side nav .new-source { background: var(--brand-soft); padding-block: 9px; font-weight: 600 }
+.shell .new-source .nav-ico { color: var(--brand-ink) }
+.shell .side nav .new-source:hover { background: color-mix(in srgb, var(--brand-ink) 15%, var(--brand-soft)) }
 .shell .content {
   background: var(--wash);
-  border-radius: 10px 0 0;
+  border-radius: 8px 0 0;
+  border: 1px solid var(--border);
+  border-width: 1px 0 0 1px;
   grid-column: 2;
   grid-row: 2;
   --pad: clamp(20px,3vw,56px);
@@ -148,16 +141,19 @@
 .welcome { display: grid; gap: 14px; padding-top: 24px }
 .welcome h1 { text-align: center; margin-bottom: 16px }
 .finder {
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  padding: 6px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
   background: var(--surface);
   display: grid;
-  gap: 10px;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  color: var(--sub);
 }
-.finder:focus-within { border-color: var(--link) }
+.finder:focus-within { border-color: var(--link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--link) 18%, transparent) }
 .shell .finder input, .shell .finder input:focus { font-size: 15px; padding: 0; border: none; background: transparent; box-shadow: none }
-.finder .row > span, .shell .source-filters button {
+.shell .source-filters button {
   background: transparent;
   color: var(--sub);
   font-weight: 500;
@@ -166,23 +162,23 @@
   border-radius: 18px;
   padding: 5px 11px;
 }
-.finder .row button { border-radius: 7px }
 .find-results { border: 1px solid var(--border); border-radius: 8px; background: var(--surface) }
 .find-results p { padding: 12px }
 .shell .activity-strip {
-  background: #2a2021;
-  border: 1px solid #48312d;
-  border-radius: 10px;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: 6px;
   padding: 12px 16px;
   color: var(--ink);
   justify-content: start;
   flex-wrap: wrap;
   font-weight: 400;
 }
-.activity-strip .nav-ico { color: #ff846d }
+.shell .activity-strip .nav-ico { color: var(--link) }
+.shell .activity-strip:hover { background: var(--hover) }
 .activity-strip span:last-child { margin-left: auto; color: var(--link) }
 .activity-strip:hover span:last-child { text-decoration: underline }
-.shell .tiles { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px }
+.shell .tiles { grid-template-columns: repeat(auto-fit,minmax(min(250px,100%),1fr)); gap: 14px }
 .shell .tile {
   grid-template-columns: 30px 1fr;
   grid-template-rows: auto 1fr auto;
@@ -190,13 +186,39 @@
   padding: 17px;
   color: var(--ink);
 }
-.shell .tile:hover { background: #1c252f; border-color: var(--edge) }
+.shell .tile:hover { background: var(--inset); border-color: var(--edge) }
 .shell .tile .tile-ico { width: 30px; height: 30px; background: #087c74; border-radius: 4px }
-.tile-ico .nav-ico { color: white }
+.shell .tile-ico .nav-ico { color: white }
 .shell .tile > span:not(.tile-ico) { grid-column: 1 / -1; align-self: start; font-size: 13px; line-height: 1.55 }
 .tile .tile-action { justify-self: start; border: 1px solid var(--edge); border-radius: 4px; padding: 5px 10px; color: var(--ink) }
 .source-filters { display: flex; gap: 8px; flex-wrap: wrap }
 .shell .source-filters button:is(:hover,[aria-pressed=true]) { color: var(--link); border-color: var(--link); background: var(--tint) }
+.visibility-tabs {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 3px;
+  gap: 2px;
+}
+.visibility-tabs button {
+  padding: 5px 12px;
+  color: var(--sub);
+  background: transparent;
+  border: 1px solid transparent;
+  font-weight: 500;
+}
+.visibility-tabs button:hover { background: var(--hover); color: var(--ink) }
+.visibility-tabs button[aria-pressed=true] {
+  background: var(--surface);
+  color: var(--link);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+}
 .shell .stat { padding: 14px; gap: 8px }
 .shell .stat::before { display: none }
 .shell .stat strong { font-size: 23px }
@@ -204,10 +226,13 @@
 .shell .stat svg { color: var(--muted) }
 @media(max-width: 860px) {
   .shell { grid-template-columns: 100%; grid-template-rows: var(--bar) auto 1fr }
-  .shell .side { height: auto; padding: 0 10px 8px }
-  .shell .side nav { gap: 5px; align-items: center }
-  .shell .side nav button { flex: none; white-space: nowrap }
-  .shell .content { grid-column: 1; grid-row: 3; border-radius: 0; padding-top: 16px }
+  .shell .side { height: auto; display: block; padding: 6px 12px 12px }
+  .shell .side nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start }
+  .shell .side nav > div { display: grid; gap: 3px }
+  .shell .side .new-source { grid-column: 1 / -1 }
+  .shell .side nav button { padding: 9px 6px; gap: 6px }
+  .shell .side nav span { display: block; padding-inline: 6px }
+  .shell .content { grid-column: 1; grid-row: 3; border-left: 0; border-radius: 0; padding-top: 16px }
   .shell .tiles { grid-template-columns: 1fr }
   .shell .storage-link { display: none }
   .shell .switcher { max-width: 32vw }
@@ -217,11 +242,18 @@
 @media(max-width: 640px) {
   .workspace-bar { padding: 0 8px; gap: 5px }
   .workspace-bar .brand { font-size: 15px }
+  .workspace-tools > .badge { display: none }
+  .shell .switcher { flex: 1 0 118px; max-width: 36vw }
+  .shell .switcher select { width: 100% }
   .shell .content { --pad: 12px; gap: 12px }
   .shell .stats { grid-template-columns: 1fr 1fr }
   .shell .stat { padding: 10px }
-  .finder .row > span { display: none }
-  .finder .row { justify-content: end }
+  .finder { grid-template-columns: auto 1fr }
+  .finder button { grid-column: 1 / -1 }
   .shell .activity-strip { text-align: left }
   .shell .activity-strip span:last-child { margin: 0 }
+}
+@media(max-width: 400px) {
+  .workspace-bar .brand { font-size: 0; gap: 0 }
+  .shell .switcher { max-width: 42vw }
 }

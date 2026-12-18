@@ -19,6 +19,17 @@ func (s *Server) pipeline(handle func(*Server, http.ResponseWriter, *http.Reques
 		defer b.Close()
 		local := *s
 		local.db, local.kafka = b.DB, b.Kafka
+		if id := chi.URLParam(r, "sourceID"); id != "" && (r.Method == http.MethodPost || r.Method == http.MethodPatch) {
+			src, err := local.db.GetSource(r.Context(), chi.URLParam(r, "projectID"), id)
+			if err != nil {
+				writeError(w, 404, "not_found", "Source not found", nil)
+				return
+			}
+			if src.Status == "archived" {
+				writeError(w, 409, "archived", "Archived sources are read-only", nil)
+				return
+			}
+		}
 		handle(&local, w, r)
 	}
 }
@@ -38,10 +49,6 @@ func (s *Server) infraStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) infraChange(apply bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Context().Value(projectRoleKey) != "admin" {
-			writeError(w, 403, "forbidden", "Project administrator required", nil)
-			return
-		}
 		r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
 		var in tenancy.Input
 		if decodeJSON(r, &in) != nil {

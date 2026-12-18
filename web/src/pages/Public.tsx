@@ -1,6 +1,8 @@
+import { TextInput } from '@mantine/core'
 import { useState, type ReactNode } from 'react'
 import { api, type User } from '../api'
 import { useTask } from '../components/helpers'
+import { ThemeToggle } from '../components/ThemeToggle'
 import { Link } from '../router'
 
 export function Logo({ go }: { go?: (to: string) => void }) {
@@ -45,6 +47,7 @@ export function Landing({ go }: { go: (to: string) => void }) {
             <a href="#how">How it works</a>
           </nav>
           <div className="line">
+            <ThemeToggle />
             <Link to="/login" go={go} className="btn ghost">
               Sign in
             </Link>
@@ -145,6 +148,7 @@ export function AuthPage({
         <small>Ingestra encrypts saved credentials.</small>
       </aside>
       <section className="auth-main">
+        <ThemeToggle />
         <form
           className="auth-card"
           onSubmit={(e) => {
@@ -166,11 +170,11 @@ export function AuthPage({
           </p>
           {signup && (
             <Field label="First project name">
-              <input name="workspace" required maxLength={60} placeholder="Acme Inc." autoComplete="organization" />
+              <TextInput name="workspace" required maxLength={60} placeholder="Acme Inc." autoComplete="organization" />
             </Field>
           )}
           <Field label={signup ? 'Work email' : 'Email or username'}>
-            <input
+            <TextInput
               name="email"
               required
               type={signup ? 'email' : 'text'}
@@ -179,7 +183,7 @@ export function AuthPage({
             />
           </Field>
           <Field label="Password">
-            <input
+            <TextInput
               name="password"
               type="password"
               required
@@ -199,7 +203,7 @@ export function AuthPage({
               </div>
               <small className="hint">At least 8 characters. Longer is stronger.</small>
               <Field label="Confirm password">
-                <input name="confirm" type="password" required autoComplete="new-password" />
+                <TextInput name="confirm" type="password" required autoComplete="new-password" />
               </Field>
             </>
           )}

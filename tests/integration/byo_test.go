@@ -192,6 +192,16 @@ func TestBYO_FullPipelineIsolationAndSwitchGuard(t *testing.T) {
 	}
 	mustPost(t, client, source+"/pause", map[string]any{})
 	paused = true
+	credentialURL := project + "/credentials/" + cred["id"].(string)
+	iamCall(t, client, "DELETE", credentialURL, nil, 409)
+	iamCall(t, client, "DELETE", source, nil, 200)
+	iamCall(t, client, "POST", source+"/resume", nil, 409)
+	iamCall(t, client, "DELETE", credentialURL, nil, 200)
+	if err := tenant.QueryRow(ctx, `SELECT EXISTS(SELECT FROM sources s
+		JOIN webhook_routes w ON w.source_id=s.id JOIN event_index e ON e.source_id=s.id
+		WHERE s.id=$1 AND s.status='archived' AND NOT w.enabled AND e.event_id=$2)`, sid, accepted.ID).Scan(&exists); err != nil || !exists {
+		t.Fatalf("archiving must stop intake without losing event history: %v", err)
+	}
 	mustPost(t, client, project+"/infra/apply", tenancy.Input{Mode: "platform"})
 	if mustGet(t, client, project+"/infra")["mode"] != "platform" || len(asSlice(mustGet(t, client, project+"/sources")["sources"])) != 0 {
 		t.Fatal("expected empty platform view after pausing and switching back")
