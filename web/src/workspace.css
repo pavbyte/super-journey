@@ -132,6 +132,17 @@
 .shell[data-collapsed=true] .side { display: none }
 .shell[data-collapsed=true] .content, .workspace-bar + .content { grid-column: 1 / -1 }
 .shell h1 { font-size: 23px }
+.shell button.builder-choice {
+  display: grid;
+  text-align: left;
+  padding: 24px;
+  color: var(--sub);
+  white-space: normal;
+  border: 1px solid var(--edge);
+  gap: 8px;
+}
+.shell .builder-choice strong { color: var(--ink); font-size: 17px }
+.shell .builder-choice:is(:hover,:focus-visible) { border-color: var(--link); background: var(--tint) }
 .shell .content > .welcome, .shell .content > .activity-strip { width: min(100%, 700px) }
 .shell .content > .activity-strip { color: var(--ink) }
 .welcome { display: grid; gap: 14px; padding-top: 24px }

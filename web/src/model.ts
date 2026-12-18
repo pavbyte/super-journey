@@ -95,6 +95,7 @@ export type Webhook = {
   max_body_bytes: number
 }
 export type Draft = {
+  layout?: { nodes: Record<string, { x: number; y: number; collapsed?: boolean }> }
   source_type: 'api_poll' | 'webhook'
   method: string
   url: string

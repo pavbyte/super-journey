@@ -5,26 +5,25 @@ import { Add, Check, Choice, Num, Remove } from './Shared'
 import { methods, replace, toggle } from './helpers'
 import { Pairs, Properties, Statuses, Value } from './Values'
 
-function nextID(prefix: string, items: { id: string }[]) {
-  let i = 1
-  while (items.some((x) => x.id === `${prefix}_${i}`)) i++
-  return `${prefix}_${i}`
-}
+import { newAction, newTrigger } from '../flow/adapters'
 
-export function Actions({ draft, catalog, change, client, onCredential, setImporting }: EditorProps) {
+type RuleProps = EditorProps & { only?: string }
+
+export function Actions({ draft, catalog, change, client, onCredential, setImporting, only }: RuleProps) {
   const actions = draft.actions ?? []
   const fields = draft.mapping?.fields?.map((f) => f.name).filter(Boolean) ?? []
   return (
     <>
       <p>
         Select a mapped field to add it to the request body. In a header or body value, replace
-        {' '}<code>field_name</code> in <code>{'{{event.field_name}}'}</code> with the name you chose in step 2.
+        {' '}<code>field_name</code> in <code>{'{{event.field_name}}'}</code> with a mapped field name.
       </p>
       {actions.map((a, i) => {
+        if (only && only !== a.id) return null
         const patch = (p: Partial<Action>) => change({ actions: replace(actions, i, { ...a, ...p }) })
         return (
           <div className="nested stack" key={a.id}>
-            <div className="row">
+            {!only && <div className="row">
               <h3>HTTP action · {a.id}</h3>
               <Remove
                 onClick={() =>
@@ -37,13 +36,13 @@ export function Actions({ draft, catalog, change, client, onCredential, setImpor
                   })
                 }
               />
-            </div>
+            </div>}
             <CurlImport target="action" apply={patch} {...{ client, catalog, onCredential, setImporting }} />
             <div className="line">
-              <label>
+              {!only && <label>
                 Name
                 <input required value={a.name} onChange={(e) => patch({ name: e.target.value })} />
-              </label>
+              </label>}
               <Choice
                 label="Method"
                 value={a.method || 'POST'}
@@ -112,52 +111,37 @@ export function Actions({ draft, catalog, change, client, onCredential, setImpor
           </div>
         )
       })}
-      <div>
+      {!only && <div>
         <Add
           label="HTTP action"
-          onClick={() =>
-            change({
-              actions: [
-                ...actions,
-                {
-                  id: nextID('act', actions),
-                  name: '',
-                  url: '',
-                  method: 'POST',
-                  proxy_ref: 'direct',
-                  timeout_seconds: 10,
-                  max_attempts: 3,
-                  idempotency_header: 'Idempotency-Key',
-                },
-              ],
-            })
-          }
+          onClick={() => change({ actions: [...actions, newAction(actions)] })}
         />
-      </div>
+      </div>}
     </>
   )
 }
 
-export function Triggers({ draft, change }: EditorProps) {
+export function Triggers({ draft, change, only }: RuleProps) {
   const triggers = draft.triggers ?? []
   const fields = draft.mapping?.fields ?? []
   return (
     <>
       {triggers.map((t, i) => {
+        if (only && only !== t.id) return null
         const patch = (p: Partial<Trigger>) => change({ triggers: replace(triggers, i, { ...t, ...p }) })
         const conditions = t.conditions ?? []
         const ids = t.actions ?? []
         return (
           <div className="nested stack" key={t.id}>
-            <div className="row">
+            {!only && <div className="row">
               <h3>Trigger · {t.id}</h3>
               <Remove onClick={() => change({ triggers: replace(triggers, i) })} />
-            </div>
+            </div>}
             <div className="grid">
-              <label>
+              {!only && <label>
                 Name
                 <input required value={t.name} onChange={(e) => patch({ name: e.target.value })} />
-              </label>
+              </label>}
               <Choice
                 label="When to run actions"
                 value={t.match || 'all'}
@@ -264,34 +248,18 @@ export function Triggers({ draft, change }: EditorProps) {
                   />
                 ))
               ) : (
-                <p>Add an HTTP action in step 3, then select it here.</p>
+                <p>Add an HTTP action, then select it here.</p>
               )}
             </div>
           </div>
         )
       })}
-      <div>
+      {!only && <div>
         <Add
           label="Trigger"
-          onClick={() =>
-            change({
-              triggers: [
-                ...triggers,
-                {
-                  id: nextID('trg', triggers),
-                  name: '',
-                  match: 'all',
-                  conditions: [],
-                  fire_on_first_seen: false,
-                  cooldown_seconds: 0,
-                  execution_mode: 'parallel',
-                  actions: [],
-                },
-              ],
-            })
-          }
+          onClick={() => change({ triggers: [...triggers, newTrigger(triggers)] })}
         />
-      </div>
+      </div>}
     </>
   )
 }

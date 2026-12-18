@@ -1,0 +1,114 @@
+.flow-workspace {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  height: clamp(520px, 72dvh, 960px);
+  background: var(--wash);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.flow-palette {
+  padding: 16px 12px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow: auto;
+}
+.flow-palette small, .component-grip small {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--sub);
+  font-size: 10px;
+  font-weight: 700;
+}
+.flow-palette small { margin: 18px 0 6px }
+.flow-palette p { margin-top: 20px; font-size: 12px }
+.shell .flow-palette button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 7px;
+  margin-bottom: 4px;
+  cursor: grab;
+}
+.flow-stage { min-height: 0; min-width: 0 }
+.flow-stage .react-flow { background: var(--wash); color-scheme: dark; --xy-edge-stroke-width: 2 }
+.flow-stage .react-flow__controls button { padding: 5px; color: var(--ink); background: var(--panel) }
+.flow-stage .delivery-edge { --xy-edge-stroke: #63d8ac }
+.flow-stage .pipeline-edge { --xy-edge-stroke: #68798e }
+.flow-stage .delivery-edge.selected path { stroke: var(--link); stroke-width: 3 }
+[data-component] { --port: #80c8ff }
+[data-component=mapping] { --port: #64ddc4 }
+[data-component=trigger] { --port: #c3a1ff }
+[data-component=action] { --port: #ffb58a }
+.flow-card {
+  width: 360px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  box-shadow: 0 6px 22px #0004;
+}
+.selected .flow-card, .flow-card:focus-within { outline: 2px solid var(--port) }
+.flow-card .react-flow__handle {
+  top: 30px;
+  width: 14px;
+  height: 14px;
+  background: var(--port);
+  border: 3px solid var(--wash);
+}
+.component-grip {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  cursor: grab;
+}
+.component-grip b, .flow-palette b {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--port) 12%, transparent);
+  color: var(--port);
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  font-size: 16px;
+}
+.component-grip h3 { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.shell .component-grip input {
+  padding: 1px 0;
+  width: 100%;
+  background: transparent;
+  font-weight: 700;
+  border-color: transparent;
+}
+.shell .component-grip input:hover { border-color: var(--edge) }
+.shell .component-actions button {
+  padding: 3px 7px;
+  background: transparent;
+  color: var(--sub);
+  font-size: 16px;
+  border: none;
+}
+.shell .component-actions button:hover { background: var(--hover); color: var(--ink) }
+.flow-fields {
+  max-height: 430px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--border);
+  padding: 14px;
+  scrollbar-width: thin;
+  user-select: text;
+  cursor: default;
+}
+.flow-fields :is(.line,.stack,.grid) { gap: 10px }
+.flow-fields :is(.line > *,label,input,select,textarea,button) { min-width: 0; max-width: 100% }
+.flow-fields :is(p,label,button) { font-size: 12px; white-space: normal }
+.flow-fields .nested { padding: 9px }
+.flow-fields .grid { grid-template-columns: minmax(0,1fr) }
+@media (max-width: 760px) {
+  .flow-workspace { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) }
+  .flow-palette { display: flex; gap: 6px; padding: 6px }
+  .flow-palette > div { flex: none }
+  .flow-palette :is(h3,p,small) { display: none }
+}

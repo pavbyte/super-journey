@@ -3,6 +3,7 @@ package sources
 import "encoding/json"
 
 type Draft struct {
+	Layout        map[string]any  `json:"layout,omitempty"`
 	SourceType    string          `json:"source_type"`
 	Method        string          `json:"method"`
 	URL           string          `json:"url"`

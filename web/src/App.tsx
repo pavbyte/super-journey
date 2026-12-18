@@ -554,6 +554,7 @@ function Dashboard({
       )}
       {tab === 'Sources' && editing !== undefined && (
         <Builder
+          key={editing?.id ?? 'new'}
           client={client}
           initial={editing}
           catalog={catalog}
