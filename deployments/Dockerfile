@@ -21,7 +21,7 @@ FROM deps AS build
 COPY cmd ./cmd
 COPY internal ./internal
 COPY migrations ./migrations
-RUN CGO_ENABLED=0 go build -o /out/ ./cmd/server ./cmd/ingest ./cmd/core ./cmd/apicaller
+RUN CGO_ENABLED=0 go build -o /out/ ./cmd/server ./cmd/ingest ./cmd/core ./cmd/acceptance ./cmd/vendorconnect
 
 FROM alpine:3.21.3 AS migrate
 RUN adduser -D -u 10001 ingestra

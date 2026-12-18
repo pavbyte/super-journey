@@ -24,7 +24,7 @@ func serve(ctx context.Context, rt *dataplane.Runtime) error {
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
-		if rt.Platform.DB.Pool.Ping(probe) != nil || rt.Platform.Kafka.Ping(probe) != nil {
+		if rt.Control.Pool.Ping(probe) != nil || rt.Platform.DB.Pool.Ping(probe) != nil || rt.Platform.Kafka.Ping(probe) != nil {
 			w.WriteHeader(503)
 			return
 		}

@@ -157,7 +157,7 @@ func (e *Evaluator) handleNormalized(ctx context.Context, consumer *kafkaclient.
 	}
 	processingID := ids.ProcessingID(child.ChildID, child.ConfigVersion)
 
-	return e.DB.WithTx(ctx, func(tx pgx.Tx) error {
+	err = e.DB.WithProjectTx(ctx, child.ProjectID, func(tx pgx.Tx) error {
 		inserted, err := e.DB.TryMarkProcessed(ctx, tx, processingID, child.ProjectID, child.SourceID, child.ChildID, child.ConfigVersion)
 		if err != nil {
 			return err
@@ -227,4 +227,14 @@ func (e *Evaluator) handleNormalized(ctx context.Context, consumer *kafkaclient.
 		_, err = tx.Exec(ctx, `UPDATE event_children SET status='evaluated' WHERE child_id=$1 AND project_id=$2`, child.ChildID, child.ProjectID)
 		return err
 	})
+	// A stale platform record must not stall unrelated projects on the
+	// shared consumer. Transient database failures still retry in order.
+	if errors.Is(err, storage.ErrInactivePlatform) {
+		payload, _ := json.Marshal(map[string]any{
+			"category": "inactive_platform", "project_id": child.ProjectID, "child_id": child.ChildID,
+			"topic": rec.Topic, "partition": rec.Partition, "offset": rec.Offset,
+		})
+		_, _, err = e.Kafka.Produce(ctx, TopicDLQ, rec.Key, payload, nil)
+	}
+	return err
 }

@@ -38,6 +38,7 @@ func (b *Binding) Close() {
 
 type Router struct {
 	db       *storage.DB
+	pipeline *storage.DB
 	box      *crypto.Box
 	producer *kafka.Client
 	dev      bool
@@ -45,8 +46,8 @@ type Router struct {
 	cache    map[key]*entry
 }
 
-func New(db *storage.DB, box *crypto.Box, producer *kafka.Client, dev bool) *Router {
-	return &Router{db: db, box: box, producer: producer, dev: dev, cache: make(map[key]*entry)}
+func New(db *storage.DB, box *crypto.Box, producer *kafka.Client, dev bool, pipeline *storage.DB) *Router {
+	return &Router{db: db, pipeline: pipeline, box: box, producer: producer, dev: dev, cache: make(map[key]*entry)}
 }
 
 type key struct {
@@ -141,7 +142,7 @@ func (r *Router) Resolve(ctx context.Context, project string) (*Binding, error) 
 		return nil, errBinding
 	}
 	if rec.Mode == "platform" {
-		return &Binding{DB: r.db, Kafka: r.producer, ProjectID: project, Version: rec.Version}, nil
+		return &Binding{DB: r.pipeline, Kafka: r.producer, ProjectID: project, Version: rec.Version}, nil
 	}
 	if rec.Mode != "byo" {
 		return nil, errBinding

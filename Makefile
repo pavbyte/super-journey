@@ -1,8 +1,9 @@
-.PHONY: dev migrate test integration integration-byo integration-router lint build web mocks tidy server ingest core apicaller
+.PHONY: dev migrate test integration integration-byo integration-router lint build web mocks tidy server ingest core acceptance vendorconnect
 
 COMPOSE = docker compose -f deployments/docker-compose.yml
 
 export DATABASE_URL ?= postgres://ingestra:ingestra@localhost:5432/ingestra?sslmode=disable
+export PIPELINE_DATABASE_URL ?= postgres://pipeline:pipeline@localhost:5434/ingestra_pipeline?sslmode=disable
 export KAFKA_BROKERS ?= localhost:29092
 export ENCRYPTION_KEY ?= MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
 export SESSION_SECRET ?= local-dev-session-secret-change-me
@@ -17,9 +18,9 @@ tidy:
 	go mod tidy
 
 build: web
-	go build -o bin/ ./cmd/server ./cmd/ingest ./cmd/core ./cmd/apicaller ./cmd/migrate
+	go build -o bin/ ./cmd/server ./cmd/ingest ./cmd/core ./cmd/acceptance ./cmd/vendorconnect ./cmd/migrate
 
-server core apicaller:
+server core acceptance vendorconnect:
 	go run ./cmd/$@
 
 ingest:
@@ -39,9 +40,9 @@ lint:
 	cd web && npm run build --if-present
 
 dev:
-	$(COMPOSE) up -d --wait postgres kafka
+	$(COMPOSE) up -d --wait postgres pipeline-postgres kafka
 	$(MAKE) migrate
-	@echo "In separate terminals run: make server, make ingest, make core, make apicaller"
+	@echo "In separate terminals run: make server, make ingest, make core, make acceptance, make vendorconnect"
 
 integration:
 	INGESTRA_LIVE=1 go test ./tests/integration/ -count=1 -timeout 240s -v

@@ -174,11 +174,17 @@ func (d *DB) CreateSource(ctx context.Context, projectID, name, sourceType strin
 }
 
 func (d *DB) GetSource(ctx context.Context, projectID, sourceID string) (*sources.Source, error) {
+	return getSource(ctx, d.Pool, projectID, sourceID)
+}
+
+func getSource(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, projectID, sourceID string) (*sources.Source, error) {
 	var s sources.Source
 	var draft []byte
 	var active *int
 	var created, updated time.Time
-	err := d.Pool.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT id, project_id, name, source_type, status, draft, active_version, created_at, updated_at
 		FROM sources WHERE id=$1 AND project_id=$2`, sourceID, projectID).
 		Scan(&s.ID, &s.ProjectID, &s.Name, &s.SourceType, &s.Status, &draft, &active, &created, &updated)
@@ -236,8 +242,8 @@ func (d *DB) UpdateSourceDraft(ctx context.Context, projectID, sourceID string, 
 
 func (d *DB) PublishSource(ctx context.Context, projectID, sourceID, userID string) (int, error) {
 	var version int
-	err := d.WithTx(ctx, func(tx pgx.Tx) error {
-		src, err := d.GetSource(ctx, projectID, sourceID)
+	err := d.WithProjectTx(ctx, projectID, func(tx pgx.Tx) error {
+		src, err := getSource(ctx, tx, projectID, sourceID)
 		if err != nil {
 			return err
 		}
@@ -297,7 +303,7 @@ func (d *DB) PublishSource(ctx context.Context, projectID, sourceID, userID stri
 }
 
 func (d *DB) SetSourceStatus(ctx context.Context, projectID, sourceID, status string) error {
-	return d.WithTx(ctx, func(tx pgx.Tx) error {
+	return d.WithProjectTx(ctx, projectID, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE sources SET status=$1, updated_at=now()
 			WHERE id=$2 AND project_id=$3 AND active_version IS NOT NULL`, status, sourceID, projectID)
 		if err != nil {

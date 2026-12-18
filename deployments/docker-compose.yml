@@ -5,6 +5,7 @@ x-runtime: &runtime
     target: runtime
   environment: &common
     DATABASE_URL: postgres://ingestra:ingestra@postgres:5432/ingestra?sslmode=disable
+    PIPELINE_DATABASE_URL: postgres://pipeline:pipeline@pipeline-postgres:5432/ingestra_pipeline?sslmode=disable
     KAFKA_BROKERS: kafka:9092
     ENCRYPTION_KEY: ${ENCRYPTION_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
     SESSION_SECRET: ${SESSION_SECRET:-compose-dev-session-secret}
@@ -33,6 +34,17 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  pipeline-postgres:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: pipeline
+      POSTGRES_PASSWORD: pipeline
+      POSTGRES_DB: ingestra_pipeline
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - pipeline_pgdata:/var/lib/postgresql/data
 
   kafka: &kafka
     image: apache/kafka:3.8.1
@@ -99,8 +111,11 @@ services:
       target: migrate
     environment:
       DATABASE_URL: postgres://ingestra:ingestra@postgres:5432/ingestra?sslmode=disable
+      PIPELINE_DATABASE_URL: postgres://pipeline:pipeline@pipeline-postgres:5432/ingestra_pipeline?sslmode=disable
     depends_on:
       postgres:
+        condition: service_healthy
+      pipeline-postgres:
         condition: service_healthy
 
   server:
@@ -128,14 +143,21 @@ services:
     <<: *runtime
     command: ["/app/core"]
 
-  apicaller:
+  acceptance:
     <<: *runtime
-    command: ["/app/apicaller"]
+    command: ["/app/acceptance"]
     environment:
       <<: *common
       POLL_CONCURRENCY: ${POLL_CONCURRENCY:-4}
+
+  vendorconnect:
+    <<: *runtime
+    command: ["/app/vendorconnect"]
+    environment:
+      <<: *common
       DELIVERY_CONCURRENCY: ${DELIVERY_CONCURRENCY:-8}
 
 volumes:
   pgdata:
+  pipeline_pgdata:
   byo-pgdata:

@@ -17,6 +17,8 @@ Last updated: 2026-12-14
 
 ## Verification after the process split
 
+On 2026-12-16, poller acceptance produced six events with vendor connect offline on a disposable stack. After acceptance stopped, vendor connect delivered all four pending jobs with no additional polls. Scenario A passed, including proxy delivery and retry after HTTP 503.
+
 Use the [local setup and disposable database instructions](../README.md). Live tests require a running host stack and the local HTTP mocks.
 
 ```bash
@@ -71,6 +73,7 @@ go run ./tests/mocks          # :18080 alerts, :18081 incident, :18082 notify, :
 make server                  # :8080
 make ingest                  # :8081
 make core
-make apicaller
+make acceptance              # Poller acceptance
+make vendorconnect           # Vendor connect
 # login admin / value of BOOTSTRAP_ADMIN_PASSWORD
 ```

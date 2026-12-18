@@ -1,4 +1,5 @@
 export DATABASE_URL='postgres://ingestra:ingestra@localhost:5432/ingestra?sslmode=disable'
+export PIPELINE_DATABASE_URL='postgres://pipeline:pipeline@localhost:5434/ingestra_pipeline?sslmode=disable'
 export KAFKA_BROKERS='localhost:29092'
 export ENCRYPTION_KEY='MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY='
 export SESSION_SECRET='local-dev-session-secret-change-me'

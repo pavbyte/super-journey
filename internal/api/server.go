@@ -27,6 +27,7 @@ import (
 type Server struct {
 	tenants  *tenancy.Router
 	cfg      *config.Config
+	control  *storage.DB
 	db       *storage.DB
 	auth     *auth.Service
 	box      *crypto.Box
@@ -35,12 +36,13 @@ type Server struct {
 	log      *slog.Logger
 }
 
-func NewServer(cfg *config.Config, db *storage.DB, box *crypto.Box, kafka *kafkaclient.Client, log *slog.Logger) *Server {
+func NewServer(cfg *config.Config, control, pipeline *storage.DB, box *crypto.Box, kafka *kafkaclient.Client, log *slog.Logger) *Server {
 	return &Server{
-		tenants:  tenancy.New(db, box, kafka, cfg.DevMode),
+		tenants:  tenancy.New(control, box, kafka, cfg.DevMode, pipeline),
 		cfg:      cfg,
-		db:       db,
-		auth:     auth.NewService(db, cfg.CookieSecure),
+		control:  control,
+		db:       pipeline,
+		auth:     auth.NewService(control, cfg.CookieSecure),
 		box:      box,
 		httpFact: httpclient.NewFactory(cfg.DevMode),
 		kafka:    kafka,
@@ -157,8 +159,12 @@ func securityHeaders(next http.Handler) http.Handler {
 func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
+	if err := s.control.Pool.Ping(ctx); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "not_ready", "control database unavailable", nil)
+		return
+	}
 	if err := s.db.Pool.Ping(ctx); err != nil {
-		writeError(w, http.StatusServiceUnavailable, "not_ready", "database unavailable", nil)
+		writeError(w, http.StatusServiceUnavailable, "not_ready", "pipeline database unavailable", nil)
 		return
 	}
 	if s.kafka != nil {
@@ -265,7 +271,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFromContext(r.Context())
-	list, err := s.db.ListProjects(r.Context(), u.ID, u.Role == "admin")
+	list, err := s.control.ListProjects(r.Context(), u.ID, u.Role == "admin")
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db_error", err.Error(), nil)
 		return
@@ -286,7 +292,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_request", "name required", nil)
 		return
 	}
-	p, err := s.db.CreateProject(r.Context(), body.Name, u.ID)
+	p, err := s.control.CreateProject(r.Context(), body.Name, u.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db_error", err.Error(), nil)
 		return

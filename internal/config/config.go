@@ -11,6 +11,7 @@ import (
 type Config struct {
 	HTTPAddr               string
 	DatabaseURL            string
+	PipelineDatabaseURL    string
 	KafkaBrokers           []string
 	EncryptionKey          string // base64 or hex 32-byte key
 	SessionSecret          string
@@ -30,6 +31,7 @@ func Load() (*Config, error) {
 	cfg := &Config{
 		HTTPAddr:               env("HTTP_ADDR", ":8080"),
 		DatabaseURL:            os.Getenv("DATABASE_URL"),
+		PipelineDatabaseURL:    os.Getenv("PIPELINE_DATABASE_URL"),
 		KafkaBrokers:           splitCSV(env("KAFKA_BROKERS", "localhost:9092")),
 		EncryptionKey:          os.Getenv("ENCRYPTION_KEY"),
 		SessionSecret:          os.Getenv("SESSION_SECRET"),
@@ -46,6 +48,9 @@ func Load() (*Config, error) {
 	}
 	if cfg.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
+	}
+	if strings.TrimSpace(cfg.PipelineDatabaseURL) == "" || cfg.PipelineDatabaseURL == cfg.DatabaseURL {
+		return nil, fmt.Errorf("PIPELINE_DATABASE_URL is required and must point to a separate database")
 	}
 	if cfg.EncryptionKey == "" {
 		return nil, fmt.Errorf("ENCRYPTION_KEY is required (32-byte key, base64)")

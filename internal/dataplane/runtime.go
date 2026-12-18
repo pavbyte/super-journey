@@ -20,6 +20,7 @@ import (
 type Runtime struct {
 	Config   *config.Config
 	Box      *crypto.Box
+	Control  *storage.DB
 	Router   *tenancy.Router
 	Platform *tenancy.Binding
 	Log      *slog.Logger
@@ -34,12 +35,18 @@ func Main(role string, serve func(context.Context, *Runtime) error) {
 		log.Error("configuration", "err", err)
 		os.Exit(1)
 	}
-	db, err := storage.Connect(ctx, cfg.DatabaseURL)
+	control, err := storage.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Error("control database unavailable")
 		os.Exit(1)
 	}
-	defer db.Close()
+	defer control.Close()
+	pipeline, err := storage.ConnectPlatform(ctx, control, cfg.PipelineDatabaseURL)
+	if err != nil {
+		log.Error("pipeline database unavailable")
+		os.Exit(1)
+	}
+	defer pipeline.Close()
 	box, err := crypto.NewBox(cfg.EncryptionKey, "v1")
 	if err != nil {
 		log.Error("invalid encryption key")
@@ -51,8 +58,9 @@ func Main(role string, serve func(context.Context, *Runtime) error) {
 		os.Exit(1)
 	}
 	defer producer.Close()
-	rt := &Runtime{Config: cfg, Box: box, Log: log, Router: tenancy.New(db, box, producer, cfg.DevMode),
-		Platform: &tenancy.Binding{DB: db, Kafka: producer}}
+	rt := &Runtime{Config: cfg, Box: box, Log: log, Control: control,
+		Router:   tenancy.New(control, box, producer, cfg.DevMode, pipeline),
+		Platform: &tenancy.Binding{DB: pipeline, Kafka: producer}}
 	if err := serve(ctx, rt); err != nil {
 		log.Error("service stopped", "err", err)
 		os.Exit(1)
@@ -75,7 +83,7 @@ func (rt *Runtime) Supervise(ctx context.Context, run func(context.Context, *ten
 	defer wg.Wait()
 	for ctx.Err() == nil {
 		want := map[generation]bool{{}: true}
-		rows, err := rt.Platform.DB.Pool.Query(ctx, `SELECT project_id,version FROM tenant_infra WHERE mode='byo' AND status='ready'`)
+		rows, err := rt.Control.Pool.Query(ctx, `SELECT project_id,version FROM tenant_infra WHERE mode='byo' AND status='ready'`)
 		if err == nil {
 			for rows.Next() {
 				var g generation

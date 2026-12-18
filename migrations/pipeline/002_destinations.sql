@@ -1,7 +1,7 @@
 -- +goose Up
 CREATE TABLE connections (
     id              TEXT PRIMARY KEY,
-    project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    project_id      TEXT NOT NULL,
     name            TEXT NOT NULL,
     kind            TEXT NOT NULL CHECK (kind IN ('postgres', 'kafka')),
     config          JSONB NOT NULL DEFAULT '{}',
@@ -14,7 +14,7 @@ CREATE TABLE connections (
 
 CREATE TABLE destinations (
     id              TEXT PRIMARY KEY,
-    project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    project_id      TEXT NOT NULL,
     source_id       TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
     name            TEXT NOT NULL,
     kind            TEXT NOT NULL CHECK (kind IN ('postgres', 'kafka', 'http')),
@@ -27,5 +27,5 @@ CREATE TABLE destinations (
 CREATE INDEX idx_destinations_source ON destinations(source_id);
 
 -- +goose Down
-DROP TABLE IF EXISTS destinations;
-DROP TABLE IF EXISTS connections;
+DROP TABLE destinations;
+DROP TABLE connections;

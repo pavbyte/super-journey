@@ -52,12 +52,11 @@ func TestActionHandoff(t *testing.T) {
 	}
 	exec("CREATE SCHEMA " + schema)
 	defer pool.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
-	migration, err := os.ReadFile("../../migrations/001_init.sql")
+	migration, err := os.ReadFile("../../migrations/pipeline/001_init.sql")
 	check(err)
 	up, _, _ := strings.Cut(string(migration), "-- +goose Down")
 	exec(strings.ReplaceAll(up, "CREATE EXTENSION IF NOT EXISTS pgcrypto;", ""))
-	exec(`INSERT INTO projects(id,name) VALUES ('p','project');
-		INSERT INTO sources(id,project_id,name,source_type) VALUES ('s','p','src','webhook');
+	exec(`INSERT INTO sources(id,project_id,name,source_type) VALUES ('s','p','src','webhook');
 		INSERT INTO source_versions(source_id,version,snapshot) VALUES
 		('s',1,'{"triggers":[{"id":"t","actions":["a"]}],"actions":[{"id":"a"}]}')`)
 	c := &kafka.Client{ProjectID: "p"}

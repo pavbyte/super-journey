@@ -27,7 +27,9 @@ func (r *Router) Test(ctx context.Context, project string, in Input) error {
 	err := in.validate(r.dev)
 	if err == nil {
 		if in.Mode == "platform" {
-			if r.producer == nil || r.producer.Ping(ctx) != nil {
+			if r.pipeline.Pool.Ping(ctx) != nil {
+				err = errPG
+			} else if r.producer == nil || r.producer.Ping(ctx) != nil {
 				err = errors.New("platform Kafka connection failed")
 			}
 		} else {
@@ -53,7 +55,7 @@ func (r *Router) Test(ctx context.Context, project string, in Input) error {
 
 // During a failed replacement the previous encrypted connection remains
 // available solely to re-check the old database before switching away.
-func (r *Router) guard(ctx context.Context, tx pgx.Tx, rec record) error {
+func (r *Router) guard(ctx context.Context, rec record) error {
 	if rec.Mode == "byo" && (rec.bindingVersion != 0 || rec.Status.Status == "ready") {
 		if rec.Status.Status != "ready" {
 			rec.Version = rec.bindingVersion
@@ -81,7 +83,7 @@ func (r *Router) guard(ctx context.Context, tx pgx.Tx, rec record) error {
 		}
 		return err
 	}
-	return idle(ctx, tx, rec.Project)
+	return idle(ctx, r.pipeline.Pool, rec.Project)
 }
 
 var errBusy = errors.New("pause active published sources and drain outstanding deliveries before switching infrastructure")
@@ -130,7 +132,7 @@ func (r *Router) reserve(ctx context.Context, project, mode string) (key, error)
 		if mode == "platform" && rec.Mode == "platform" {
 			return audit(ctx, tx, project, "platform", true)
 		}
-		if refused = r.guard(ctx, tx, rec); refused != nil {
+		if refused = r.guard(ctx, rec); refused != nil {
 			return audit(ctx, tx, project, "switch", false)
 		}
 		status := "pending"

@@ -10,9 +10,9 @@ import (
 
 // RetentionCleanup periodically removes expired samples and aged history rows.
 type RetentionCleanup struct {
-	Platform bool
-	DB       *storage.DB
-	Log      *slog.Logger
+	Control *storage.DB // Only the shared platform worker cleans up sessions.
+	DB      *storage.DB
+	Log     *slog.Logger
 }
 
 func (c *RetentionCleanup) Run(ctx context.Context) {
@@ -33,8 +33,8 @@ func (c *RetentionCleanup) once(ctx context.Context) {
 	if _, err := c.DB.Pool.Exec(ctx, `DELETE FROM sample_payloads WHERE expires_at < now()`); err != nil {
 		c.Log.Error("cleanup samples", "err", err)
 	}
-	if c.Platform {
-		if _, err := c.DB.Pool.Exec(ctx, `DELETE FROM sessions WHERE expires_at < now()`); err != nil {
+	if c.Control != nil {
+		if _, err := c.Control.Pool.Exec(ctx, `DELETE FROM sessions WHERE expires_at < now()`); err != nil {
 			c.Log.Error("cleanup sessions", "err", err)
 		}
 	}

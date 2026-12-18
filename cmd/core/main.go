@@ -26,7 +26,10 @@ func serve(ctx context.Context, rt *dataplane.Runtime) error {
 		defer normalized.Close()
 		mapper := events.Processor{DB: b.DB, Kafka: b.Kafka, Log: rt.Log}
 		evaluator := events.Evaluator{DB: b.DB, Kafka: b.Kafka, Log: rt.Log}
-		cleanup := scheduler.RetentionCleanup{DB: b.DB, Log: rt.Log, Platform: b == rt.Platform}
+		cleanup := scheduler.RetentionCleanup{DB: b.DB, Log: rt.Log}
+		if b == rt.Platform {
+			cleanup.Control = rt.Control
+		}
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		var wg sync.WaitGroup

@@ -50,27 +50,24 @@ func (d *DB) EnqueueJob(ctx context.Context, tx pgx.Tx, job *DeliveryJob) error 
 	if job.ID == "" {
 		job.ID = ids.New("job")
 	}
-	q := d.Pool
-	var err error
-	if tx != nil {
-		_, err = tx.Exec(ctx, `
-			INSERT INTO delivery_jobs (
-				id, project_id, source_id, processing_id, binding_or_action_id, kind, status,
-				max_attempts, config_version, input, correlation_id, event_id, child_id
-			) VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12)
-			ON CONFLICT (processing_id, binding_or_action_id) DO NOTHING`,
-			job.ID, job.ProjectID, job.SourceID, job.ProcessingID, job.BindingOrActionID, job.Kind,
-			job.MaxAttempts, job.ConfigVersion, job.Input, job.CorrelationID, job.EventID, job.ChildID)
-	} else {
-		_, err = q.Exec(ctx, `
-			INSERT INTO delivery_jobs (
-				id, project_id, source_id, processing_id, binding_or_action_id, kind, status,
-				max_attempts, config_version, input, correlation_id, event_id, child_id
-			) VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12)
-			ON CONFLICT (processing_id, binding_or_action_id) DO NOTHING`,
-			job.ID, job.ProjectID, job.SourceID, job.ProcessingID, job.BindingOrActionID, job.Kind,
-			job.MaxAttempts, job.ConfigVersion, job.Input, job.CorrelationID, job.EventID, job.ChildID)
+	if tx == nil {
+		return d.WithProjectTx(ctx, job.ProjectID, func(tx pgx.Tx) error {
+			return d.EnqueueJob(ctx, tx, job)
+		})
 	}
+	if d.control != nil {
+		if guarded, ok := tx.(projectTx); !ok || guarded.project != job.ProjectID {
+			return ErrInactivePlatform
+		}
+	}
+	_, err := tx.Exec(ctx, `
+			INSERT INTO delivery_jobs (
+				id, project_id, source_id, processing_id, binding_or_action_id, kind, status,
+				max_attempts, config_version, input, correlation_id, event_id, child_id
+			) VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12)
+			ON CONFLICT (processing_id, binding_or_action_id) DO NOTHING`,
+		job.ID, job.ProjectID, job.SourceID, job.ProcessingID, job.BindingOrActionID, job.Kind,
+		job.MaxAttempts, job.ConfigVersion, job.Input, job.CorrelationID, job.EventID, job.ChildID)
 	return err
 }
 
@@ -238,14 +235,16 @@ func (d *DB) ListAttempts(ctx context.Context, projectID, jobID string) ([]Deliv
 }
 
 func (d *DB) ManualRetryJob(ctx context.Context, projectID, jobID string) error {
-	ct, err := d.Pool.Exec(ctx, `
+	return d.WithProjectTx(ctx, projectID, func(tx pgx.Tx) error {
+		ct, err := tx.Exec(ctx, `
 		UPDATE delivery_jobs SET status='retry_wait', next_attempt_at=now(), updated_at=now()
 		WHERE id=$1 AND project_id=$2 AND status IN ('failed','dead_letter','retry_wait')`, jobID, projectID)
-	if err != nil {
-		return err
-	}
-	if ct.RowsAffected() == 0 {
-		return pgx.ErrNoRows
-	}
-	return nil
+		if err != nil {
+			return err
+		}
+		if ct.RowsAffected() == 0 {
+			return pgx.ErrNoRows
+		}
+		return nil
+	})
 }

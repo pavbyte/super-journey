@@ -19,6 +19,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Go tests
         run: go test ./internal/... ./cmd/...
+      - name: Compile live integration tests without running them
+        run: go test -run '^$' ./tests/integration
       - name: Frontend build
         run: |
           cd web

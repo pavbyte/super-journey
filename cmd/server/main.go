@@ -24,12 +24,18 @@ func main() {
 		os.Exit(1)
 	}
 	ctx := context.Background()
-	db, err := storage.Connect(ctx, cfg.DatabaseURL)
+	control, err := storage.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Error("database", "err", err)
+		log.Error("control database unavailable")
 		os.Exit(1)
 	}
-	defer db.Close()
+	defer control.Close()
+	pipeline, err := storage.ConnectPlatform(ctx, control, cfg.PipelineDatabaseURL)
+	if err != nil {
+		log.Error("pipeline database unavailable")
+		os.Exit(1)
+	}
+	defer pipeline.Close()
 
 	box, err := crypto.NewBox(cfg.EncryptionKey, "v1")
 	if err != nil {
@@ -49,7 +55,7 @@ func main() {
 	}
 	cancel()
 
-	srvAPI := api.NewServer(cfg, db, box, kc, log)
+	srvAPI := api.NewServer(cfg, control, pipeline, box, kc, log)
 	if err := srvAPI.Auth().BootstrapAdmin(ctx, cfg.BootstrapAdminUser, cfg.BootstrapAdminPassword); err != nil {
 		log.Error("bootstrap admin", "err", err)
 		os.Exit(1)

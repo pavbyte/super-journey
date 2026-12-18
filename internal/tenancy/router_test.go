@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -14,7 +15,6 @@ import (
 	"github.com/ingestra/ingestra/internal/kafka"
 	"github.com/ingestra/ingestra/internal/storage"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 )
@@ -66,7 +66,7 @@ func TestInput(t *testing.T) {
 }
 
 func TestBindingAuthentication(t *testing.T) {
-	r := New(nil, testBox(t), nil, true)
+	r := New(nil, testBox(t), nil, true, nil)
 	rec := record{key: key{"one", 2}, keyID: r.box.KeyID()}
 	raw, err := json.Marshal(envelope{rec.key, Input{Mode: "byo", PGPassword: "sensitive"}})
 	if err != nil {
@@ -96,8 +96,8 @@ func TestBindingAuthentication(t *testing.T) {
 // Opt in with a disposable Postgres admin URL (CREATE DATABASE required)
 // and Kafka broker. Creates project-specific Kafka topics on that broker.
 func TestRouterIntegration(t *testing.T) {
-	url, broker := os.Getenv("TENANCY_TEST_PG"), os.Getenv("TENANCY_TEST_KAFKA")
-	if url == "" || broker == "" {
+	adminURL, broker := os.Getenv("TENANCY_TEST_PG"), os.Getenv("TENANCY_TEST_KAFKA")
+	if adminURL == "" || broker == "" {
 		t.Skip("set TENANCY_TEST_PG and TENANCY_TEST_KAFKA")
 	}
 	ctx := t.Context()
@@ -107,7 +107,12 @@ func TestRouterIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	admin, err := pgx.Connect(ctx, url)
+	cfg, err := url.Parse(adminURL)
+	check(err)
+	if (cfg.Scheme != "postgres" && cfg.Scheme != "postgresql") || cfg.Query().Has("dbname") || cfg.Query().Has("database") {
+		t.Fatal("use a Postgres URL with the database in the path")
+	}
+	admin, err := pgx.Connect(ctx, adminURL)
 	check(err)
 	defer admin.Close(context.Background())
 	c := admin.Config()
@@ -117,7 +122,7 @@ func TestRouterIntegration(t *testing.T) {
 		_, err := admin.Exec(ctx, "CREATE DATABASE "+quoted)
 		check(err)
 		t.Cleanup(func() {
-			cleanup, err := pgx.Connect(context.Background(), url)
+			cleanup, err := pgx.Connect(context.Background(), adminURL)
 			if err != nil {
 				t.Error(err)
 				return
@@ -129,27 +134,58 @@ func TestRouterIntegration(t *testing.T) {
 		})
 		return name
 	}
-	cfg, err := pgxpool.ParseConfig(url)
+	databaseURL := func(name string) string {
+		u := *cfg
+		u.Path = "/" + name
+		return u.String()
+	}
+	migrateDB := func(name, dir string) {
+		t.Helper()
+		db, err := storage.Connect(ctx, databaseURL(name))
+		check(err)
+		defer db.Close()
+		sqlDB := stdlib.OpenDBFromPool(db.Pool)
+		defer sqlDB.Close()
+		provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("../../migrations/"+dir))
+		check(err)
+		_, err = provider.Up(ctx)
+		check(err)
+	}
+	controlName, pipelineName := newDatabase(), newDatabase()
+	migrateDB(controlName, "control")
+	migrateDB(pipelineName, "pipeline")
+	db, err := storage.Connect(ctx, databaseURL(controlName))
 	check(err)
-	cfg.ConnConfig.Database = newDatabase()
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	defer db.Close()
+	if duplicate, err := storage.ConnectPlatform(ctx, db, databaseURL(controlName)); err == nil {
+		duplicate.Close()
+		t.Fatal("accepted control database as platform pipeline")
+	}
+	pipeline, err := storage.ConnectPlatform(ctx, db, databaseURL(pipelineName))
 	check(err)
-	defer pool.Close()
-	db := &storage.DB{Pool: pool}
-	sqlDB := stdlib.OpenDBFromPool(pool)
-	defer sqlDB.Close()
-	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("../../migrations"))
-	check(err)
-	_, err = provider.Up(ctx)
-	check(err)
+	defer pipeline.Close()
+	pool := db.Pool
+	var split bool
+	check(pool.QueryRow(ctx, `SELECT to_regclass('sources') IS NULL AND to_regclass('delivery_jobs') IS NULL
+		AND to_regclass('credentials') IS NULL`).Scan(&split))
+	if !split {
+		t.Fatal("pipeline tables present in control database")
+	}
+	check(pipeline.Pool.QueryRow(ctx, `SELECT to_regclass('projects') IS NULL AND to_regclass('users') IS NULL
+		AND to_regclass('sessions') IS NULL AND to_regclass('project_members') IS NULL
+		AND to_regclass('tenant_infra') IS NULL AND to_regclass('tenant_byo_bindings') IS NULL
+		AND to_regclass('audit_logs') IS NOT NULL`).Scan(&split))
+	if !split {
+		t.Fatal("unexpected platform pipeline schema")
+	}
 	project := ids.New("prj")
 	_, err = pool.Exec(ctx, `INSERT INTO projects(id,name) VALUES ($1,'one'),('other','two')`, project)
 	check(err)
 	platform := &kafka.Client{}
-	r := New(db, testBox(t), platform, true)
+	r := New(db, testBox(t), platform, true, pipeline)
 	b, err := r.Resolve(ctx, project)
 	check(err)
-	if b.DB != db || b.Kafka != platform || b.Version != 0 {
+	if b.DB != pipeline || b.Kafka != platform || b.Version != 0 {
 		t.Fatal("incorrect platform routing")
 	}
 	b.Close()
@@ -159,15 +195,43 @@ func TestRouterIntegration(t *testing.T) {
 	in := Input{Mode: "byo", PGHost: c.Host, PGPort: int(c.Port), PGDatabase: newDatabase(),
 		PGUser: c.User, PGPassword: c.Password, KafkaBrokers: []string{broker}}
 	bad := in
-	bad.PGDatabase = cfg.ConnConfig.Database
-	if !errors.Is(r.Test(ctx, project, bad), errDedicated) {
-		t.Fatal("control database not rejected")
+	for _, name := range []string{pipelineName, controlName} {
+		bad.PGDatabase = name
+		if !errors.Is(r.Test(ctx, project, bad), errDedicated) {
+			t.Fatalf("non-dedicated database %s not rejected", name)
+		}
 	}
 	check(r.Test(ctx, project, in))
+	_, err = pipeline.Pool.Exec(ctx, `INSERT INTO sources(id,project_id,name,source_type)
+		VALUES ('early',$1,'early','webhook')`, project)
+	check(err)
+	_, err = pipeline.PublishSource(ctx, project, "early", "control-user")
+	check(err)
+	if err := r.Apply(ctx, project, in); !errors.Is(err, errBusy) {
+		t.Fatalf("active platform source should prevent switch: %v", err)
+	}
+	check(pipeline.SetSourceStatus(ctx, project, "early", "paused"))
+	_, err = pipeline.Pool.Exec(ctx, `INSERT INTO delivery_jobs
+		(id,project_id,source_id,processing_id,binding_or_action_id,kind,config_version,input,correlation_id)
+		VALUES ('job',$1,'early','processing','action','http_action',1,'{}','correlation')`, project)
+	check(err)
+	if err := r.Apply(ctx, project, in); !errors.Is(err, errBusy) {
+		t.Fatalf("pending platform delivery should prevent switch: %v", err)
+	}
+	_, err = pipeline.Pool.Exec(ctx, `UPDATE delivery_jobs SET status='succeeded' WHERE id='job'`)
+	check(err)
 	check(r.Apply(ctx, project, in))
-	if _, err = pool.Exec(ctx, `INSERT INTO sources(id,project_id,name,source_type,status,active_version)
-		VALUES ('late',$1,'late','webhook','active',1)`, project); err == nil {
+	if _, err = pipeline.PublishSource(ctx, project, "early", "control-user"); err == nil {
 		t.Fatal("stale platform publish succeeded")
+	}
+	if err = pipeline.SetSourceStatus(ctx, project, "early", "active"); err == nil {
+		t.Fatal("stale platform resume succeeded")
+	}
+	if err = pipeline.EnqueueJob(ctx, nil, &storage.DeliveryJob{ProjectID: project}); !errors.Is(err, storage.ErrInactivePlatform) {
+		t.Fatalf("expected inactive platform enqueue rejection, got %v", err)
+	}
+	if err = pipeline.ManualRetryJob(ctx, project, "job"); !errors.Is(err, storage.ErrInactivePlatform) {
+		t.Fatalf("expected inactive platform retry rejection, got %v", err)
 	}
 	status, err := r.Status(ctx, project)
 	check(err)
@@ -202,7 +266,7 @@ func TestRouterIntegration(t *testing.T) {
 		other.Close()
 		other.Close()
 	}
-	if one.DB == db || one.Kafka.ProjectID != project || one.Kafka.Prefix != status.TopicPrefix || len(one.Kafka.Opts) == 0 {
+	if one.DB == db || one.DB == pipeline || one.Kafka.ProjectID != project || one.Kafka.Prefix != status.TopicPrefix || len(one.Kafka.Opts) == 0 {
 		t.Fatal("incorrect BYO routing or caching")
 	}
 	var isolated bool
@@ -220,8 +284,8 @@ func TestRouterIntegration(t *testing.T) {
 	_, err = one.DB.Pool.Exec(ctx, `INSERT INTO sources(id,project_id,name,source_type,status,active_version)
 		VALUES ('source',$1,'x','webhook','active',1)`, project)
 	check(err)
-	if r.Apply(ctx, project, Input{Mode: "platform"}) == nil {
-		t.Fatal("active source switch allowed")
+	if err := r.Apply(ctx, project, Input{Mode: "platform"}); !errors.Is(err, errBusy) {
+		t.Fatalf("active BYO source should prevent switch: %v", err)
 	}
 	_, err = one.DB.Pool.Exec(ctx, `UPDATE sources SET status='paused'`)
 	check(err)
@@ -239,9 +303,10 @@ func TestRouterIntegration(t *testing.T) {
 	final, err := r.Resolve(ctx, project)
 	check(err)
 	defer final.Close()
-	if final.DB != db || final.Version <= one.Version {
+	if final.DB != pipeline || final.Version <= one.Version {
 		t.Fatal("stale binding after switch")
 	}
+	check(final.DB.SetSourceStatus(ctx, project, "early", "active"))
 	var audited bool
 	check(pool.QueryRow(ctx, `SELECT count(DISTINCT action)=3 FROM audit_logs WHERE project_id=$1
 		AND action IN ('infra.test','infra.connect','infra.migrate')`, project).Scan(&audited))

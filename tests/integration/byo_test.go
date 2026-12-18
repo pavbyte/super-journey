@@ -22,18 +22,33 @@ func TestBYO_FullPipelineIsolationAndSwitchGuard(t *testing.T) {
 		t.Skip("requires INGESTRA_LIVE=1 and INGESTRA_BYO_LIVE=1; see README.md")
 	}
 	tenantURL := os.Getenv("BYO_DATABASE_URL")
-	platformURL := os.Getenv("DATABASE_URL")
+	controlURL := os.Getenv("DATABASE_URL")
+	platformURL := os.Getenv("PIPELINE_DATABASE_URL")
 	brokers := os.Getenv("BYO_KAFKA_BROKERS")
-	if tenantURL == "" || platformURL == "" || brokers == "" {
-		t.Fatal("set BYO_DATABASE_URL, DATABASE_URL and BYO_KAFKA_BROKERS")
+	if tenantURL == "" || controlURL == "" || platformURL == "" || brokers == "" {
+		t.Fatal("set BYO_DATABASE_URL, DATABASE_URL, PIPELINE_DATABASE_URL and BYO_KAFKA_BROKERS")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
+	control, err := pgx.Connect(ctx, controlURL)
+	if err != nil {
+		t.Fatal("cannot connect to DATABASE_URL")
+	}
+	defer control.Close(context.Background())
 	platform, err := pgx.Connect(ctx, platformURL)
 	if err != nil {
-		t.Fatal("cannot connect to platform DATABASE_URL")
+		t.Fatal("cannot connect to PIPELINE_DATABASE_URL")
 	}
 	defer platform.Close(context.Background())
+	var isolated bool
+	if err := control.QueryRow(ctx, `SELECT to_regclass('sources') IS NULL AND to_regclass('credentials') IS NULL
+		AND to_regclass('delivery_jobs') IS NULL AND to_regclass('event_index') IS NULL`).Scan(&isolated); err != nil || !isolated {
+		t.Fatalf("expected control database without pipeline tables: %v", err)
+	}
+	if err := platform.QueryRow(ctx, `SELECT to_regclass('projects') IS NULL AND to_regclass('users') IS NULL
+		AND to_regclass('tenant_infra') IS NULL AND to_regclass('sources') IS NOT NULL`).Scan(&isolated); err != nil || !isolated {
+		t.Fatalf("expected pipeline database without control tables: %v", err)
+	}
 	tenant, err := pgx.Connect(ctx, tenantURL)
 	if err != nil {
 		t.Fatal("cannot connect to BYO_DATABASE_URL")
@@ -61,7 +76,7 @@ func TestBYO_FullPipelineIsolationAndSwitchGuard(t *testing.T) {
 	base, client, pid := liveProject(t)
 	project := base + "/api/v1/projects/" + pid
 	var exists bool
-	if err := platform.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM projects WHERE id=$1)`, pid).Scan(&exists); err != nil || !exists {
+	if err := control.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM projects WHERE id=$1)`, pid).Scan(&exists); err != nil || !exists {
 		t.Fatal("DATABASE_URL does not contain the new control-plane project")
 	}
 	mustPost(t, client, project+"/infra/test", input)
@@ -170,7 +185,7 @@ func TestBYO_FullPipelineIsolationAndSwitchGuard(t *testing.T) {
 		t.Fatalf("missing tenant pipeline records for %s: %v", accepted.ID, err)
 	}
 	verifyRawRecord(t, input.KafkaBrokers, prefix+"raw.1d", partition, offset, pid, sid, accepted.ID)
-	for _, table := range []string{"credentials", "sources", "webhook_routes", "event_index", "event_children", "processed_events", "entity_state", "delivery_jobs"} {
+	for _, table := range []string{"credentials", "sources", "webhook_routes", "event_index", "event_children", "processed_events", "entity_state", "delivery_jobs", "audit_logs"} {
 		if err := platform.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM "+table+" WHERE project_id=$1)", pid).Scan(&exists); err != nil || exists {
 			t.Fatalf("expected no platform %s rows for %s: present=%v err=%v", table, pid, exists, err)
 		}
@@ -180,6 +195,19 @@ func TestBYO_FullPipelineIsolationAndSwitchGuard(t *testing.T) {
 	mustPost(t, client, project+"/infra/apply", tenancy.Input{Mode: "platform"})
 	if mustGet(t, client, project+"/infra")["mode"] != "platform" || len(asSlice(mustGet(t, client, project+"/sources")["sources"])) != 0 {
 		t.Fatal("expected empty platform view after pausing and switching back")
+	}
+	// A positive write proves that the pipeline checked above is the one used by the API.
+	platformCred := mustPost(t, client, project+"/credentials", map[string]string{
+		"name": "platform-only", "kind": "api_key", "secret": "synthetic-platform-key",
+	})
+	if err := platform.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM credentials c JOIN audit_logs a
+		ON a.project_id=c.project_id AND a.resource_id=c.id
+		WHERE c.project_id=$1 AND c.id=$2 AND a.action='credential.create')`, pid, platformCred["id"]).Scan(&exists); err != nil || !exists {
+		t.Fatalf("missing platform credential or audit record: %v", err)
+	}
+	if err := control.QueryRow(ctx, `SELECT bool_and(action LIKE 'infra.%') AND bool_or(action='infra.test')
+		FROM audit_logs WHERE project_id=$1`, pid).Scan(&isolated); err != nil || !isolated {
+		t.Fatalf("expected only infrastructure audit records in control: %v", err)
 	}
 }
 
